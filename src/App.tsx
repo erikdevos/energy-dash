@@ -523,6 +523,7 @@ export default function App() {
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
             <Icon name="nu" />
+            {isDemo() && <span className="demo-dot" />}
           </span>
           <span className="brand-text">
             <strong>Energie</strong>

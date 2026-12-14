@@ -12,3 +12,16 @@
   vertical-align: 1px;
   cursor: help;
 }
+
+/* Stipje op het logo in de smalle zijbalk (alleen iconen), waar het label zelf niet past */
+.demo-dot {
+  display: none;
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--warn-ink);
+  border: 2px solid var(--surface-1);
+}
