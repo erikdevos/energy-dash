@@ -2,6 +2,33 @@
 
 Speeltuin voor een all-electric huis met zonnepanelen. Je ziet wat stroom kost met en zonder saldering (einde per 1-1-2027), met een vast of dynamisch contract, en wat een thuisbatterij, elektrische auto, isolatie of slimmer schakelen oplevert. Alles wordt per uur doorgerekend over een heel jaar.
 
+**Probeer de demo: https://erikdevos.github.io/energy-dash/** — een verzonnen huishouden met nepdata, volledig in je browser. Er staat geen echte meterdata of persoonlijke informatie in deze repo.
+
+## Zelf draaien met je eigen data
+
+Je hebt Node.js nodig (de CI gebruikt versie 24).
+
+```bash
+git clone https://github.com/erikdevos/energy-dash.git
+cd energy-dash
+npm install
+cp .env.example .env     # vul in wat je hebt; alles is optioneel
+npm run dev
+```
+
+Open http://localhost:5173. Zonder eigen data zie je meteen de demo; zodra je iets invult, gaat het dashboard met jouw gegevens rekenen:
+
+- **Live meter:** zet het adres van je Chargee Sparky (P1) in `.env` als `CHARGEE_HOST`.
+- **Adax-radiatoren en SolarEdge-omvormer:** optionele koppelingen, zie `.env.example`.
+- **Nota's en maandcijfers:** zet je jaarnota's en maandverbruik als JSON in `data/` (`jaarnotas.json`, `maanden.json`; de voorbeeldbestanden `data/*.mock.json` laten het formaat zien). Alles in `data/` is privé en staat in `.gitignore`.
+- **Je contractkeuze:** pas `src/model/profile.local.ts` aan (wordt bij `npm install` aangemaakt en staat ook in `.gitignore`).
+
+Alles blijft op je eigen machine; er gaat niets naar een externe server behalve het ophalen van openbare weer- en prijsdata.
+
+## Pi-collector (optioneel)
+
+In `pi/` staat een los Python-script voor een Raspberry Pi (ook een oude) dat 24/7 de P1-meter van de Chargee Sparky uitleest en per minuut wegschrijft, ook als je laptop slaapt. Dit is een proof of concept; het dashboard leest die data nog niet zelf. Zie [pi/README.md](pi/README.md).
+
 ## Indeling
 
 De onderdelen staan in een zijbalk (op een telefoon als scrollbare navigatie). Licht, donker of automatisch kies je onderin de zijbalk.
