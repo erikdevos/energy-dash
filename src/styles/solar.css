@@ -1,0 +1,527 @@
+/* Zonnepanelen: de NU-kaart en de pagina Zonnepanelen. Eigen kleuren, volgen licht en donker. */
+
+:root {
+  --sun: #f2a413;
+  --sun-deep: #e8681c;
+  --sun-empty: #ece9e2;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --sun: #f5b02e;
+    --sun-empty: #2b2a27;
+  }
+}
+:root[data-theme='dark'] {
+  --sun: #f5b02e;
+  --sun-empty: #2b2a27;
+}
+
+/* ---------- NU-kaart ---------- */
+
+/* de kaart vult de hoogte van de buurkaart: inhoud verdeelt zich over de ruimte */
+.sun-card {
+  display: flex;
+  flex-direction: column;
+}
+.sun-card .sun-hero {
+  flex: 1;
+  align-content: center;
+}
+.sun-hero {
+  display: grid;
+  gap: 24px;
+  justify-items: stretch;
+}
+.sun-week {
+  margin-top: 24px;
+  display: grid;
+  gap: 8px;
+}
+.sun-week-title {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.sun-week-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  height: 120px;
+}
+.sun-bar {
+  flex: 1;
+  height: 100%;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: end;
+  gap: 4px;
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.sun-bar i {
+  display: block;
+  border-radius: 6px 6px 3px 3px;
+  background: color-mix(in srgb, var(--sun) 42%, var(--sun-empty));
+}
+.sun-bar:hover i {
+  background: var(--sun);
+}
+.sun-bar.is-today i {
+  background: linear-gradient(180deg, var(--sun), var(--sun-deep));
+}
+.sun-bar.is-today {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+.sun-now {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.sun-caption {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  text-align: center;
+  line-height: 1.35;
+}
+.sun-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 10px;
+}
+.sun-tile {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 3px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.sun-tile-label {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.sun-tile-value {
+  font-size: 22px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.sun-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  background: var(--surface-1);
+  color: var(--text-secondary);
+}
+.sun-chip-sub {
+  font-weight: 450;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.sun-chip.is-up {
+  color: var(--good-ink);
+}
+.sun-chip.is-down {
+  color: var(--bad-ink);
+}
+.sun-chip.is-empty {
+  font-weight: 450;
+  color: var(--text-muted);
+}
+
+/* zonnering */
+/* mag groter bij veel ruimte */
+.sun-ring {
+  position: relative;
+  width: 190px;
+  height: 190px;
+}
+.sun-ring svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.sun-track {
+  fill: none;
+  stroke: var(--sun-empty);
+  stroke-width: 12;
+}
+.sun-arc {
+  fill: none;
+  stroke-width: 12;
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.8s ease;
+}
+.sun-glow {
+  opacity: 0.16;
+  transform-origin: 80px 80px;
+  animation: sun-pulse 4s ease-in-out infinite;
+}
+@keyframes sun-pulse {
+  50% {
+    transform: scale(1.12);
+    opacity: 0.26;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sun-glow {
+    animation: none;
+  }
+  .sun-arc {
+    transition: none;
+  }
+}
+.sun-ring-text {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+.sun-ring-text strong {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.sun-ring-text span {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+/* ---------- pagina Zonnepanelen ---------- */
+
+.solar-page {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.solar-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px 44px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--sun) 24%, transparent), transparent 62%),
+    var(--surface-1);
+}
+.solar-hero-now {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.solar-hero-sub {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.solar-hero-big {
+  display: grid;
+  gap: 6px;
+}
+.solar-eyebrow {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.solar-hero-number {
+  font-size: clamp(48px, 8vw, 84px);
+  font-weight: 720;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  background: linear-gradient(100deg, var(--sun), var(--sun-deep));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.solar-hero-number small {
+  font-size: 0.34em;
+  letter-spacing: 0;
+  font-weight: 650;
+}
+.solar-hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 6px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+.solar-hero-facts strong {
+  color: var(--text-primary);
+}
+
+.solar-records {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+.solar-record {
+  display: grid;
+  gap: 3px;
+  padding: 18px 22px;
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  box-shadow: var(--shadow);
+  border-top: 3px solid var(--sun);
+}
+.solar-record-label {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.solar-record-value {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.solar-record-note {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-transform: capitalize;
+}
+
+.solar-readout {
+  min-height: 22px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.solar-readout strong {
+  color: var(--text-primary);
+  font-size: 16px;
+}
+.solar-scroll {
+  overflow-x: auto;
+}
+.solar-axis {
+  font-size: 10.5px;
+  fill: var(--text-muted);
+}
+.solar-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+/* jaarkalender */
+.solar-cal {
+  display: block;
+  width: 100%;
+  min-width: 620px;
+  height: auto;
+}
+.cal-day {
+  transition: transform 0.1s;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.cal-day:hover {
+  transform: scale(1.25);
+  stroke: var(--text-primary);
+  stroke-width: 1.5;
+}
+.cal-missing {
+  fill: none;
+  stroke: var(--border);
+  stroke-dasharray: 2 3;
+}
+.solar-scale {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.solar-scale i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+.solar-scale span:first-child {
+  margin-right: 4px;
+}
+.solar-scale span:last-child {
+  margin-left: 4px;
+}
+.year-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.year-chips button {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 550;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
+.year-chips button:hover {
+  color: var(--text-primary);
+}
+.year-chips button.active {
+  background: var(--sun);
+  color: #231600;
+}
+
+/* seizoensmatrix */
+.season {
+  display: grid;
+  gap: 5px;
+  min-width: 640px;
+}
+.season-row {
+  display: grid;
+  grid-template-columns: 46px repeat(12, minmax(0, 1fr)) 92px;
+  gap: 5px;
+  align-items: stretch;
+}
+.season-head {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.season-year {
+  align-self: center;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+.season-cell {
+  display: grid;
+  place-items: center;
+  min-height: 38px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.season-cell.is-none {
+  background: transparent;
+}
+.season-cell.is-partial {
+  outline: 1.5px dashed color-mix(in srgb, var(--text-muted) 70%, transparent);
+  outline-offset: -2px;
+}
+.season-total {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding-left: 6px;
+}
+.season-total strong {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.season-total i {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--sun), var(--sun-deep));
+}
+.season-total i.is-partial {
+  opacity: 0.45;
+}
+.season-total-h {
+  text-align: left;
+  padding-left: 6px;
+}
+
+/* jaarrace */
+.solar-race,
+.solar-day {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.race-past path {
+  stroke: var(--text-muted);
+  stroke-width: 2;
+}
+.race-past circle {
+  fill: var(--text-muted);
+}
+.race-past .race-label {
+  fill: var(--text-secondary);
+}
+.race-now path {
+  stroke: var(--sun);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.race-now circle {
+  fill: var(--sun);
+  stroke: var(--surface-1);
+  stroke-width: 2;
+}
+.race-label {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.race-now .race-label {
+  font-weight: 700;
+  fill: var(--text-primary);
+}
+
+/* dagprofiel */
+.day-line {
+  stroke: var(--sun);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.day-peak {
+  fill: var(--sun-deep);
+  stroke: var(--surface-1);
+  stroke-width: 2;
+}
+.day-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 78px;
+  margin-top: 14px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.day-strip button {
+  flex: 1 0 14px;
+  height: 100%;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: stretch;
+  align-items: end;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  font-size: 9.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.day-strip button i {
+  display: block;
+  border-radius: 4px 4px 2px 2px;
+  background: color-mix(in srgb, var(--sun) 45%, var(--sun-empty));
+  transition: background 0.15s;
+}
+.day-strip button:hover i {
+  background: var(--sun);
+}
+.day-strip button.active i {
+  background: linear-gradient(180deg, var(--sun), var(--sun-deep));
+}
+.day-strip button.active {
+  color: var(--text-primary);
+  font-weight: 700;
+}

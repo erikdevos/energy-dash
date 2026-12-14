@@ -1,0 +1,25 @@
+[Unit]
+Description=Energy-dash Pi-collector (P1 en weer)
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=energydash
+Group=energydash
+EnvironmentFile=/etc/energydash/collector.env
+ExecStart=/usr/bin/python3 /opt/energydash/pi/collector.py
+Restart=always
+RestartSec=10
+# Metingen komen in /var/lib/energydash (wordt door systemd aangemaakt)
+StateDirectory=energydash
+# Op een Pi 1 genoeg ruimte laten voor de rest
+Nice=5
+MemoryMax=200M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

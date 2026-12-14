@@ -1,0 +1,119 @@
+# Energiedashboard
+
+Speeltuin voor een all-electric huis met zonnepanelen. Je ziet wat stroom kost met en zonder saldering (einde per 1-1-2027), met een vast of dynamisch contract, en wat een thuisbatterij, elektrische auto, isolatie of slimmer schakelen oplevert. Alles wordt per uur doorgerekend over een heel jaar.
+
+## Indeling
+
+De onderdelen staan in een zijbalk (op een telefoon als scrollbare navigatie). Licht, donker of automatisch kies je onderin de zijbalk.
+
+- **Overzicht:** één blok "Jouw situatie" met de kernzin en de drie stappen (dit jaar, 2027 zonder plannen, 2027 met plannen).
+  - "De weg naar 2027": van je kosten nu, via het einde van de saldering, naar 2027, met per plan wat het terugwint. Plannen zet je aan of uit met de knoppen erboven.
+  - Slimme inzichten in gewone taal.
+  - Waar je stroom naartoe gaat, als balken of treemap, nu en met je plannen.
+- **Doel 2027:** van de extra kosten na de saldering naar zo weinig mogelijk, met batterijen en de volgorde van maatregelen.
+- **Nu:** live meter met vermogen per fase en advies, de verwachte eindnota, de stroomprijzen van vandaag en morgen, en "Slim inplannen" (beste starttijd voor vaatwasser, wasmachine en droger, als percentage goedkoper).
+- **Verbruik:** verbruik per onderdeel per maand met een periodekeuze (ook over de jaarwisseling), als kolommen of treemap, model tegen meting per maand en het dagbeeld per uur.
+- **Scenario's:** de speeltuin met alle schuifjes, contractvergelijking en bewaarde scenario's.
+- **Leveranciers:** contracten en aanbieders voor na de saldering.
+- **Apparaten:** wat elk apparaat verbruikt, op welke fase(s) het hangt, dagbalans en Adax-metingen; de lijst ook als treemap.
+- **Gegevens:** afstemming op jaarnota's en maanddata, bronnen en aannames.
+
+## Starten
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. `npm run dev` start twee processen: de API-server (poort 5174) en Vite.
+
+## Demo-modus
+
+Zonder eigen data toont het dashboard vanzelf een demo: een verzonnen huishouden, met een DEMO-label en een balk bovenaan. Dat gebeurt als
+de server geen eigen data vindt (geen `CHARGEE_HOST`, `ADAX_CLIENT_ID` of `SOLAREDGE_CLIENT_ID` in `.env`, en geen `data/jaarnotas.json`,
+`maanden.json`, `dagen.json`, `meterstanden.json`, `aanbiedingen.json`, `apparaten.json` of opgeslagen meterdata) of als er geen server
+bereikbaar is. Zet je data neer en herlaad, dan zie je je echte dashboard. Handmatig: `ENERGY_DEMO=1` voor de server, of `?demo` achter de URL.
+
+De demo draait volledig in de browser: weer, zonopbrengst, prijzen en kwartierverbruik worden in `src/demo/` berekend en zijn bij elk bezoek
+hetzelfde (vaste seed); "nu" en "vandaag" lopen wel mee met de klok. Alleen `data/leveranciers.json` (openbare marktgegevens) en
+`data/apparaten.mock.json` (voorbeeldlijst) komen uit de repo. Alles in `data/` behalve die bestanden staat in `.gitignore`.
+
+```bash
+npm run dev:demo     # http://localhost:5180, altijd demo, naast je gewone dashboard
+npm run build:demo   # statische demo in dist-demo/ (raakt dist/ niet aan)
+npm run check:demo   # faalt als de demo de echte API-laag of waarden uit je eigen profiel bevat
+```
+
+Online zetten (GitHub Pages): Settings > Pages > Source = "GitHub Actions". `.github/workflows/demo.yml` bouwt, controleert en publiceert bij elke push naar `main`.
+
+Je eigen contractkeuze en dergelijke staan in `src/model/profile.local.ts`. Dat bestand staat in `.gitignore`; `npm install` maakt het aan uit
+`profile.example.ts`. De demo gebruikt `profile.demo.ts`. Nieuwe persoonlijke constanten horen in `profile.local.ts`, niet in de gedeelde code.
+Een nieuw endpoint in `src/lib/api.ts` heeft ook een tegenhanger in `src/demo/api.ts` nodig, anders breekt de typecheck.
+
+## Databronnen
+
+| Bron | Wat | Status |
+|---|---|---|
+| EnergyZero API | EPEX day-ahead uurprijzen 2023-2025 | echt, gecachet in `data/cache/` |
+| PVGIS (EU JRC) | zonne-opwek per kWp en buitentemperatuur per uur | echt, gecachet |
+| Chargee Sparky | live P1-meter (vermogen, meterstanden), historie per uur | live via `CHARGEE_HOST` in `.env`, anders mock |
+| Greenchoice-jaarnota's | afname/teruglevering per jaar, tarieven, vaste kosten | `data/jaarnotas.json` (uit de PDF's in `data/jaarnotas/`), anders mock |
+| Greenchoice-maanddata | afname/teruglevering per maand in kWh | `data/maanden.json` (overgenomen uit Mijn Greenchoice) |
+
+### Chargee koppelen
+
+De Sparky heeft een lokale API (`GET http://<host>/api/v1/data`, poort 80, geen token). Zet de host in `.env`:
+
+```bash
+cp .env.example .env
+```
+
+Vul `CHARGEE_HOST` in, bijvoorbeeld `sparky-<serienummer>.local` of het IP uit je router (`dns-sd -B _chargee_p1._tcp .` vindt hem ook). Afname en teruglevering komen uit het DSMR-telegram (1.7.0 en 2.7.0), dus het teken van `active_power_w` maakt niet uit. Documentatie: [Sparky Local API](https://support.chargee.energy/en/articles/14525475-how-do-i-use-sparky-s-local-api).
+
+### Meterdata opslaan
+
+De Sparky bewaart zelf geen historie, dus we meten zelf. Elke 10 seconden wordt de meter uitgelezen. Per kwartier komt er een regel bij in `data/p1/JJJJ-MM.jsonl` met:
+- afname en teruglevering, gesplitst in normaal en dal;
+- het piekvermogen;
+- de meterstanden.
+
+Daarnaast komt er per minuut en per fase een regel bij in `data/p1/minuut/JJJJ-MM-DD.jsonl`, bedoeld om apparaten te herkennen aan hun vermogen en tijdstip: gemiddelde afname en teruglevering per fase (L1 tot L3), de gemiddelde spanning, de hoogste piek en de meterstanden aan het eind van de minuut. De volgorde van de velden staat bovenaan `server/minutestore.ts`. Dit is ongeveer 130 kB per dag.
+
+Er wordt niets weggegooid. Lag de meting stil, dan legt de eerste nieuwe meting het hele gat vast als één regel (`gap: true`): de kWh kloppen dan nog steeds, alleen niet per kwartier.
+
+Meten gebeurt alleen zolang er een proces draait. Dat kan op twee manieren:
+- **Het dashboard zelf:** `npm run dev`.
+- **De losse collector:** `npm run collect`. Hiervoor hoeft het dashboard niet open. Hij haalt ook het Adax-verbruik op als je dat hebt ingesteld.
+
+Er verzamelt altijd maar één proces tegelijk. De andere leest mee en neemt het over zodra het eerste stopt.
+
+Om de collector altijd te laten draaien zolang de Mac aan staat, staat er een launchd-bestand klaar in `scripts/launchd/`; installatie-instructies staan in het bestand zelf. Wil je ook meten als de Mac uit staat, dan heb je een apparaat nodig dat altijd aan is, zoals een Raspberry Pi of NAS met Node 22, of Home Assistant met de officiële Chargee-integratie.
+
+### Jaarnota's
+
+De PDF's staan in `data/jaarnotas/`, de relevante cijfers in `data/jaarnotas.json`: kWh, tarieven, vaste kosten en meterstanden, zonder naam, adres of IBAN. Beide staan in `.gitignore`. Bij een nieuwe nota voeg je een blok toe aan `notas`. Heb je de jaaropbrengst van je omvormer, zet die dan als `opwekOmvormer` bij de nota: dan is de opwek gemeten in plaats van geschat.
+
+Gefactureerde termijnen (uit de termijnnota's in `data/jaarnotas/termijnen/`) staan onder `termijnen`. De verwachte eindnota telt die als betaald; voor de resterende maanden rekent hij met het termijnbedrag uit het overzicht.
+
+Met een volledig kalenderjaar in `data/maanden.json` ("Maanden 2025") kloppen de jaartotalen exact, en bepaalt het seizoenspatroon hoeveel van het verbruik verwarming is. In "Stroom per maand" staan de gemeten maanden als streepjes naast het model. Nieuwe maanden voeg je gewoon toe aan dat bestand.
+
+Het dashboard stemt opwek en verbruik zo af dat afname én teruglevering van de gekozen nota kloppen. Na een wijziging in ligging, locatie of weerjaar gebeurt dat opnieuw. Na het aanpassen van het aantal panelen of het vermogen per paneel doe je het via de knop in het jaarnota-paneel.
+
+## Structuur
+
+- `server/`: Node-server zonder dependencies (draait TypeScript direct), haalt prijzen en PVGIS op en leest de Sparky uit.
+- `src/model/`: het rekenmodel. Het is los te testen met `npm run check` en `npx tsx scripts/check-notas.ts`.
+  - `profiles.ts`: verbruiksvormen.
+  - `simulate.ts`: uur-simulatie met batterij, auto en afschakelen.
+  - `costs.ts`: kosten met en zonder saldering.
+  - `defaults.ts`: tarieven met bron.
+- `src/components/`: het dashboard; grafieken zijn eigen SVG-componenten.
+- `src/index.css` en `src/styles/modern.css`: de opmaak. `modern.css` is de moderne laag (kleuren, zijbalk, kaarten) en komt als laatste, bovenop `index.css`.
+
+## Belangrijkste aannames
+
+Alle aannames en bronnen staan ook onderaan in het dashboard.
+
+- Verbruiksprofielen zijn gemodelleerd, niet gemeten. Zodra er een paar weken Chargee-historie is, kunnen ze daarop worden afgesteld.
+- Het slim laden van de auto kent prijzen en zon 24 uur vooruit. De slimme batterij plant met de prijzen en de zon van het hele jaar vooraf (dynamisch programmeren, inclusief rendement en vermogen). Dat is optimistisch: een echte batterij kent de toekomst niet.
+- Je huidige contract heeft volgens de jaarnota's geen terugleverkosten. Voor "Vast 2027" gebruikt het model de verwachting uit het Greenchoice-rekenvoorbeeld (vergoeding € 0,054, kosten € 0,052 per kWh). Greenchoice markeert die zelf als schatting.

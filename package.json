@@ -1,0 +1,39 @@
+{
+  "name": "energy-dash",
+  "private": true,
+  "version": "1.5.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "API_PORT=5174 node --watch --env-file-if-exists=.env server/index.ts",
+    "dev:web": "vite",
+    "build": "tsc -b && vite build",
+    "build:demo": "tsc -b && vite build --mode demo --outDir dist-demo --emptyOutDir",
+    "dev:demo": "vite --mode demo --port 5180",
+    "check:demo": "tsx scripts/check-demo-build.ts",
+    "postinstall": "node scripts/ensure-local-profile.mjs",
+    "start": "npm run build && node --env-file-if-exists=.env server/index.ts",
+    "check": "tsx scripts/check-model.ts",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "collect": "node --env-file-if-exists=.env server/collect.ts",
+    "import-dagen": "tsx scripts/import-dagen.ts",
+    "import-meterstanden": "tsx scripts/import-meterstanden.ts",
+    "toets": "tsx scripts/toets-model.ts"
+  },
+  "dependencies": {
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@vitejs/plugin-react": "^6.1.1",
+    "concurrently": "^10.0.5",
+    "oxlint": "^1.81.0",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.2",
+    "vite": "^8.3.0"
+  }
+}
