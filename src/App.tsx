@@ -10,7 +10,7 @@ import { PLAN_ORDER, planOn, roadTo2027, setPlan, type PlanId } from './model/ov
 import { Overview, type Tab } from './components/overview/Overview';
 import { PricesToday } from './components/PricesToday';
 import { GoalTab } from './components/GoalTab';
-import { DemoBanner } from './components/DemoBanner';
+import { DemoBadge } from './components/DemoBadge';
 import { isDemo } from './lib/mode';
 import { SolarCard } from './components/SolarCard';
 import { SolarPage } from './components/SolarPage';
@@ -526,7 +526,9 @@ export default function App() {
           </span>
           <span className="brand-text">
             <strong>Energie</strong>
-            <small>dashboard</small>
+            <small>
+              dashboard{isDemo() && <DemoBadge />}
+            </small>
           </span>
         </div>
         <nav className="side-nav" aria-label="Onderdelen">
@@ -551,14 +553,12 @@ export default function App() {
       </aside>
 
       <div className="main-col">
-      {isDemo() && <DemoBanner />}
       <header className="page-head">
         <div>
           <h1>{TABS.find((t) => t.id === tab)?.label}</h1>
           <p>{TAB_INTRO[tab]}</p>
         </div>
         <div className="page-meta">
-          {isDemo() && <span className="pill pill-warn">DEMO</span>}
           <span className="pill">All-electric{notas?.locatie ? ` · ${notas.locatie.plaats}` : ''}</span>
           <span className="pill">{startpunt.zon.panelen} zonnepanelen</span>
         </div>

@@ -6,7 +6,7 @@ Speeltuin voor een all-electric huis met zonnepanelen. Je ziet wat stroom kost m
 
 ## Zelf draaien met je eigen data
 
-Je hebt Node.js nodig (de CI gebruikt versie 24).
+Je hebt Node.js nodig (versie 24 of nieuwer).
 
 ```bash
 git clone https://github.com/erikdevos/energy-dash.git
@@ -56,7 +56,7 @@ Open http://localhost:5173. `npm run dev` start twee processen: de API-server (p
 
 ## Demo-modus
 
-Zonder eigen data toont het dashboard vanzelf een demo: een verzonnen huishouden, met een DEMO-label en een balk bovenaan. Dat gebeurt als
+Zonder eigen data toont het dashboard vanzelf een demo: een verzonnen huishouden, met een klein "demo"-label naast de naam in de zijbalk (met uitleg in de tooltip). Dat gebeurt als
 de server geen eigen data vindt (geen `CHARGEE_HOST`, `ADAX_CLIENT_ID` of `SOLAREDGE_CLIENT_ID` in `.env`, en geen `data/jaarnotas.json`,
 `maanden.json`, `dagen.json`, `meterstanden.json`, `aanbiedingen.json`, `apparaten.json` of opgeslagen meterdata) of als er geen server
 bereikbaar is. Zet je data neer en herlaad, dan zie je je echte dashboard. Handmatig: `ENERGY_DEMO=1` voor de server, of `?demo` achter de URL.
