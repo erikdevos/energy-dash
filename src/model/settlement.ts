@@ -1,6 +1,6 @@
 import type { Jaarnota, LiveReading } from '../lib/api';
 import { calendarFor, HOURS } from './calendar';
-import { flowSums, salderen, type FlowSums } from './costs';
+import { feedInCosts, flowSums, salderen, type FlowSums } from './costs';
 import type { Outcome, Scenario } from './types';
 
 /**
@@ -21,6 +21,8 @@ export interface Settlement {
   stroom: number;
   energiebelasting: number;
   vergoeding: number;
+  /** terugleverkosten van de leverancier (0 als die niet gelden) */
+  terugleverkosten: number;
   vast: number;
   netbeheer: number;
   vermindering: number;
@@ -109,7 +111,8 @@ export function projectSettlement(
   const vast = s.contract.vasteLeveringskostenPerMaand * 12 * fractie;
   const netbeheer = s.belasting.netbeheerPerJaar * fractie;
   const vermindering = s.belasting.vermindering * fractie;
-  const kosten = n.levering + n.energiebelasting - n.vergoeding + vast + netbeheer - vermindering;
+  const terugleverkosten = feedInCosts(s, totaal.expN + totaal.expD);
+  const kosten = n.levering + n.energiebelasting - n.vergoeding + terugleverkosten + vast + netbeheer - vermindering;
   // Gefactureerde termijnen binnen de periode tellen echt; voor de overige maanden het ingestelde bedrag.
   const inPeriode = gefactureerd.filter((t) => {
     const d = localDate(`${t.maand}-01`);
@@ -128,6 +131,7 @@ export function projectSettlement(
     stroom: n.levering,
     energiebelasting: n.energiebelasting,
     vergoeding: n.vergoeding,
+    terugleverkosten,
     vast,
     netbeheer,
     vermindering,

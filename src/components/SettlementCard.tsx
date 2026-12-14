@@ -15,6 +15,7 @@ export function SettlementCard({ s, termijnbedrag }: { s: Settlement; termijnbed
     ['Stroom na saldering', s.stroom],
     ['Energiebelasting', s.energiebelasting],
     ['Terugleververgoeding', -s.vergoeding],
+    ...(s.terugleverkosten > 0 ? ([['Terugleverkosten', s.terugleverkosten]] as Array<[string, number]>) : []),
     [`Vaste leveringskosten (${s.maanden} mnd)`, s.vast],
     ['Netbeheerkosten', s.netbeheer],
     ['Vermindering energiebelasting', -s.vermindering],
