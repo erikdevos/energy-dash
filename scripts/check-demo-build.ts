@@ -2,6 +2,7 @@
 // De waarden uit je eigen profiel worden uit src/model/profile.local.ts gelezen, dus ze staan nergens dubbel.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DEMO } from '../src/model/profile.demo.ts';
 import { LOCAL } from '../src/model/profile.local.ts';
 
 const DIST = 'dist-demo';
@@ -20,8 +21,10 @@ const problems: string[] = [];
 // 1. De echte API-laag praat met de server; in de demo mag die er niet in zitten.
 for (const { f, s } of text) if (/\/api\/(live|prices|jaarnotas|maanden)/.test(s)) problems.push(`${f}: bevat een verwijzing naar de echte API`);
 
-// 2. Waarden uit het echte profiel (contractkeuze, aanbod) mogen niet in de bundel staan.
-const secrets = [LOCAL.keuze.voorschotPerMaand, LOCAL.keuze.jaarkostenAanbod].map((n) => String(n));
+// 2. Waarden uit je eigen profiel (contractkeuze, aanbod) mogen niet in de bundel staan. Waarden die het demoprofiel zelf ook
+//    heeft (bijvoorbeeld in een verse clone, waar profile.local.ts nog het voorbeeld is) zijn juist bedoeld en tellen niet mee.
+const demoValues = new Set([DEMO.keuze.voorschotPerMaand, DEMO.keuze.jaarkostenAanbod].map((n) => String(n)));
+const secrets = [LOCAL.keuze.voorschotPerMaand, LOCAL.keuze.jaarkostenAanbod].map((n) => String(n)).filter((v) => !demoValues.has(v));
 for (const { f, s } of text) {
   for (const v of secrets) {
     const re = new RegExp(`(?<![\\d.])${v.replace('.', '\\.')}(?![\\d])`);
