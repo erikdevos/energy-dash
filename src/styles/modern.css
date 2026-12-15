@@ -1453,3 +1453,12 @@ input[type='radio'] {
   text-anchor: start;
   font-weight: 650;
 }
+
+/* kaartacties: knoppen op één lijn, en de zichtbare naam boven een keuzeschakelaar is overbodig (het radiogroep-label blijft voor screenreaders) */
+.card-actions {
+  align-items: center;
+}
+
+.card-actions .control-head {
+  display: none;
+}

@@ -22,8 +22,6 @@ const SERIES: StackSeries[] = [
   { key: 'koelen', label: 'Koelen', color: 'var(--comp-5)' },
 ];
 
-const WINTER = [10, 11, 0, 1, 2];
-
 interface Props {
   outcome: Outcome;
   pelletPrijsPerKg: number;
@@ -50,16 +48,13 @@ export function ConsumptionChart({ outcome, pricePerKwh, pelletPrijsPerKg }: Pro
   // een post die over het hele jaar nog geen 25 kWh is (zoals een afgestemd overig basisverbruik van bijna nul) laten we weg
   const series = SERIES.filter((s) => c[s.key as keyof typeof c].reduce((a, v) => a + v, 0) > 25);
   if (c.auto.some((v) => v > 0.5)) series.push({ key: 'auto', label: 'Elektrische auto', color: 'var(--series-4)' });
-  const sumWinter = (k: keyof typeof c) => WINTER.reduce((a, m) => a + c[k][m], 0);
-  const winterTotal = series.reduce((a, s) => a + sumWinter(s.key as keyof typeof c), 0);
-  const heat = sumWinter('verwarming');
-  const boiler = sumWinter('boiler');
-  const winterImp = WINTER.reduce((a, m) => a + outcome.monthly[m].imp, 0);
   const sumPeriod = (k: keyof typeof c) => months.reduce((a, m) => a + c[k][m], 0);
   const periodTotal = series.reduce((a, s) => a + sumPeriod(s.key as keyof typeof c), 0);
   const periodImp = months.reduce((a, m) => a + outcome.monthly[m].imp, 0);
+  const heat = sumPeriod('verwarming');
+  const boiler = sumPeriod('boiler');
   const periodValues = Object.fromEntries(series.map((s) => [s.key, months.map((m) => c[s.key as keyof typeof c][m])]));
-  const pelletKwh = outcome.pelletWarmte.reduce((a, b) => a + b, 0);
+  const pelletKwh = months.reduce((a, m) => a + outcome.pelletWarmte[m], 0);
   const pelletKg = pelletKwh / PELLET_KWH_PER_KG;
 
   const table = (
@@ -89,7 +84,7 @@ export function ConsumptionChart({ outcome, pricePerKwh, pelletPrijsPerKg }: Pro
 
   return (
     <Card
-      title="Waar gaat je stroom naartoe"
+      title="Verbruik per maand en onderdeel"
       subtitle="Verbruik in huis per maand, per onderdeel (kWh). Schatting van het model, afgestemd op je metingen."
       table={table}
       className="span-2"
@@ -136,44 +131,6 @@ export function ConsumptionChart({ outcome, pricePerKwh, pelletPrijsPerKg }: Pro
           Heel jaar
         </button>
       </div>
-      <div className="winter-summary">
-        <div className="stat">
-          <span className="stat-label">{periodLabel}</span>
-          <span className="stat-value">{fmt.kwh(periodTotal)}</span>
-          <Rich as="span" className="stat-note">waarvan {fmt.kwh(periodImp)} van het net · ca. {fmt.eur(periodImp * pricePerKwh)}</Rich>
-        </div>
-        <div className="stat">
-          <span className="stat-label">November t/m maart</span>
-          <span className="stat-value">{fmt.kwh(winterTotal)}</span>
-          <Rich as="span" className="stat-note">waarvan {fmt.kwh(winterImp)} van het net</Rich>
-        </div>
-        <div className="stat">
-          <span className="stat-label">Verwarming nov-mrt</span>
-          <span className="stat-value">{fmt.kwh(heat)}</span>
-          <Rich as="span" className="stat-note">
-            {fmt.pct(winterTotal ? heat / winterTotal : 0)} van je wintergebruik · ca. {fmt.eur(heat * pricePerKwh)} van het net
-          </Rich>
-        </div>
-        <div className="stat">
-          <span className="stat-label">Boiler nov-mrt</span>
-          <span className="stat-value">{fmt.kwh(boiler)}</span>
-          <Rich as="span" className="stat-note">ca. {fmt.eur(boiler * pricePerKwh)} van het net</Rich>
-        </div>
-        {pelletKwh > 0.5 && (
-          <div className="stat">
-            <span className="stat-label">Pelletkachel (geen stroom)</span>
-            <span className="stat-value">{fmt.kwh(pelletKwh)} warmte</span>
-            <Rich as="span" className="stat-note">
-              ca. {fmt.int(pelletKg)} kg pellets · {fmt.eur(pelletKg * pelletPrijsPerKg)} per jaar
-            </Rich>
-          </div>
-        )}
-        <div className="stat">
-          <span className="stat-label">Verwarming heel jaar</span>
-          <span className="stat-value">{fmt.kwh(c.verwarming.reduce((a, b) => a + b, 0))}</span>
-          <Rich as="span" className="stat-note">boiler {fmt.kwh(c.boiler.reduce((a, b) => a + b, 0))}</Rich>
-        </div>
-      </div>
       {view === 'treemap' ? (
         <>
           <Treemap
@@ -205,10 +162,39 @@ export function ConsumptionChart({ outcome, pricePerKwh, pelletPrijsPerKg }: Pro
           down={[]}
           values={periodValues}
           height={260}
+          unit="kWh"
           extraRows={(i) => [{ label: 'Totaal', value: fmt.kwh(series.reduce((a, s) => a + periodValues[s.key][i], 0)), strong: true }]}
         />
       )}
+      <div className="winter-summary">
+        <div className="stat">
+          <span className="stat-label">{periodLabel.charAt(0).toUpperCase() + periodLabel.slice(1)}</span>
+          <span className="stat-value">{fmt.kwh(periodTotal)}</span>
+          <Rich as="span" className="stat-note">waarvan {fmt.kwh(periodImp)} van het net</Rich>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Van het net, in euro's</span>
+          <span className="stat-value">ca. {fmt.eur(periodImp * pricePerKwh)}</span>
+          <Rich as="span" className="stat-note">{fmt.kwh(periodImp)} tegen {fmt.perKwh(pricePerKwh)} per kWh</Rich>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Verwarming</span>
+          <span className="stat-value">{fmt.kwh(heat)}</span>
+          <Rich as="span" className="stat-note">
+            {fmt.pct(periodTotal ? heat / periodTotal : 0)} van het verbruik · ca. {fmt.eur(heat * pricePerKwh)} van het net
+          </Rich>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Boiler</span>
+          <span className="stat-value">{fmt.kwh(boiler)}</span>
+          <Rich as="span" className="stat-note">
+            {fmt.pct(periodTotal ? boiler / periodTotal : 0)} van het verbruik · ca. {fmt.eur(boiler * pricePerKwh)} van het net
+          </Rich>
+        </div>
+      </div>
       <Rich as="p" className="hint">
+        {pelletKwh > 0.5 &&
+          `Pelletkachel (geen stroom): ${fmt.kwh(pelletKwh)} warmte in deze periode, ca. ${fmt.int(pelletKg)} kg pellets, ${fmt.eur(pelletKg * pelletPrijsPerKg)}. `}
         Euro's zijn een indicatie tegen je stroomprijs incl. energiebelasting ({fmt.perKwh(pricePerKwh)} per kWh). Met
         saldering wordt een deel weggestreept tegen je zomerse teruglevering, vanaf 2027 niet meer. Hoe groot de verwarming
         precies is, hangt af van het weer in het model: met andere weerjaren ligt hij tussen ~1.700 en ~2.600 kWh per jaar.

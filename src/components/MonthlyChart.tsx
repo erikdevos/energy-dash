@@ -28,12 +28,14 @@ export function MonthlyChart({ outcome, measured, defaultYear }: Props) {
   const [yearSel, setYearSel] = useState<string>(fallback ? String(fallback) : 'geen');
   const m = outcome.monthly;
   const meas = measured.find((y) => String(y.year) === yearSel) ?? null;
-  const values = {
+  const values: Record<'zon' | 'bat' | 'imp' | 'exp', number[]> = {
     zon: m.map((r) => r.pvDirect),
     bat: m.map((r) => r.batDischarge),
     imp: m.map((r) => r.imp),
     exp: m.map((r) => r.exp),
   };
+  // geen batterij (of nooit ontladen): dan hoort "Uit batterij" ook niet in de legenda
+  const up = [FLOW_SERIES.imp, FLOW_SERIES.bat, FLOW_SERIES.zon].filter((s) => values[s.key as keyof typeof values].reduce((a, v) => a + v, 0) > 0.5);
   const cell = (v: number | null) => (v === null ? '-' : fmt.int(v));
   const table = (
     <table className="data-table">
@@ -86,10 +88,11 @@ export function MonthlyChart({ outcome, measured, defaultYear }: Props) {
         ariaLabel="Gestapelde kolommen per maand: verbruik uit zon, batterij en net, en teruglevering, met gemeten waarden als streepjes"
         categories={MONTHS}
         categoryTitles={FULL_MONTHS}
-        up={[FLOW_SERIES.imp, FLOW_SERIES.bat, FLOW_SERIES.zon]}
+        up={up}
         down={[FLOW_SERIES.exp]}
         values={values}
         height={280}
+        unit="kWh"
         markers={meas ? { label: `Gemeten ${meas.year}`, up: meas.imp, down: meas.exp } : undefined}
         extraRows={(i) => [
           { label: 'Totaal verbruik (model)', value: fmt.kwh(m[i].load), strong: true },

@@ -80,6 +80,8 @@ export function DayView({ outcome, scenario, priceYear, day, onDay }: Props) {
     dayPv += sim.pv[i];
     dayCost += sim.imp[i] * sim.importPrice[i] - sim.exp[i] * sim.exportPrice[i];
   }
+  // batterij op jaarbasis: zonder ontladen hoort "Uit batterij" niet in de legenda
+  const batUsed = outcome.monthly.reduce((a, r) => a + r.batDischarge, 0) > 0.5;
   const cap = scenario.batterij.aan ? scenario.batterij.capaciteitKwh : 0;
 
   const table = (
@@ -116,7 +118,7 @@ export function DayView({ outcome, scenario, priceYear, day, onDay }: Props) {
   return (
     <Card
       title="Dagbeeld per uur"
-      subtitle={`${dayLabel(priceYear, day)} · uurprijzen van die dag, zon en temperatuur uit het weerjaar`}
+      subtitle={`Modeldag, geen meting: ${dayLabel(priceYear, day)} ${priceYear}. Uurprijzen van die dag, zon en temperatuur uit het weerjaar.`}
       table={table}
       className="span-2"
     >
@@ -145,19 +147,20 @@ export function DayView({ outcome, scenario, priceYear, day, onDay }: Props) {
         <div>
           <span className="k">Energiekosten dag</span>
           <span className="v">{fmt.eur2(dayCost)}</span>
-          {scenario.regime === 'saldering' && <Rich as="span" className="hint">zonder saldering gerekend</Rich>}
+          {scenario.regime === 'saldering' && <Rich as="span" className="hint">per dag gerekend, zonder saldering</Rich>}
         </div>
       </div>
       <StackedColumns
         ariaLabel="Stroom per uur op de gekozen dag"
         categories={hours}
         categoryTitles={titles}
-        up={[FLOW_SERIES.imp, FLOW_SERIES.bat, FLOW_SERIES.zon]}
+        up={batUsed ? [FLOW_SERIES.imp, FLOW_SERIES.bat, FLOW_SERIES.zon] : [FLOW_SERIES.imp, FLOW_SERIES.zon]}
         down={[FLOW_SERIES.exp]}
         values={values}
         format={(v) => `${fmt.one(v)} kWh`}
         tickEvery={3}
         height={240}
+        unit="kWh"
         extraRows={(k) => {
           const i = idx[k];
           const rows = [{ label: 'Verbruik huis', value: `${fmt.one(sim.load[i])} kWh`, strong: true }];
