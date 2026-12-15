@@ -27,6 +27,8 @@ const doy = (key: string) => {
 };
 const longDate = (key: string) =>
   new Date(`${key}T12:00:00Z`).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const plainDate = (key: string) =>
+  new Date(`${key}T12:00:00Z`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const shortDate = (key: string) => new Date(`${key}T12:00:00Z`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /** Kleur van een waarde op de zonneschaal: 0 = bijna leeg, 1 = vol zonlicht. */
@@ -89,11 +91,23 @@ function useSolarModel(days: SolarDaysData | null) {
     const avgYear = full.length ? full.reduce((s, y) => s + y.total, 0) / full.length : null;
     const total = days.days.reduce((s, x) => s + x.kwh, 0);
 
+    // gaten in het archief: aaneengesloten dagen zonder opbrengst tussen de eerste en de laatste meting
+    const gaps: Array<{ from: string; to: string; days: number }> = [];
+    const keys = days.days.map((x) => x.d);
+    for (let i = 1; i < keys.length; i++) {
+      const dt = (Date.parse(`${keys[i]}T12:00:00Z`) - Date.parse(`${keys[i - 1]}T12:00:00Z`)) / 86_400_000;
+      if (dt > 3) {
+        const from = new Date(Date.parse(`${keys[i - 1]}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+        const to = new Date(Date.parse(`${keys[i]}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+        gaps.push({ from, to, days: dt - 1 });
+      }
+    }
+
     // schaal van de kalender: het 98e percentiel, zodat één uitschieter de rest niet platdrukt
     const sorted = days.days.map((x) => x.kwh).sort((a, b) => a - b);
     const p98 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.98))] || 1;
 
-    return { byDay, first, last, monthCell, years, yearStats, best, bestMonth, bestYear, avgYear, total, p98 };
+    return { byDay, first, last, monthCell, years, yearStats, best, bestMonth, bestYear, avgYear, total, p98, gaps };
   }, [days]);
 }
 
@@ -156,6 +170,19 @@ function Records({ m }: { m: Model }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Wat meetelt voor de records en het gemiddelde, en waar het archief gaten heeft. */
+function Coverage({ m }: { m: Model }) {
+  const full = m.yearStats.filter((y) => y.complete).map((y) => y.year);
+  if (full.length === 0 && m.gaps.length === 0) return null;
+  return (
+    <p className="hint solar-coverage">
+      {full.length > 0 && `Records en gemiddelde tellen alleen volledige jaren: ${full.join(' en ')}. `}
+      {m.gaps.map((g) => `In het archief ontbreken ${g.days} dagen, van ${plainDate(g.from)} tot en met ${plainDate(g.to)}. `).join('')}
+      {m.gaps.length > 0 && 'Die jaren staan wel in de kalender en de matrix, maar tellen niet mee in de records en de race.'}
+    </p>
   );
 }
 
@@ -327,8 +354,21 @@ function YearRace({ m }: { m: Model }) {
     labelY.set(l.year, placed);
     prevY = placed;
   }
+  // vergelijking met het vorige jaar op dezelfde dag van het jaar
+  const cur = lines.find((l) => l.year === currentYear);
+  const prev = lines.find((l) => l.year === currentYear - 1);
+  const dayNo = cur ? cur.pts.length - 1 : 0;
+  const prevSame = prev && dayNo > 0 && dayNo < prev.pts.length ? prev.pts[dayNo][1] : null;
+  const verdict =
+    cur && prev && prevSame !== null
+      ? (() => {
+          const diff = cur.end - prevSame;
+          return `${currentYear} staat op ${fmt.int(cur.end)} kWh. ${prev.year} stond op dezelfde dag op ${fmt.int(prevSame)}: je ligt ${fmt.int(Math.abs(diff))} kWh ${diff >= 0 ? 'voor' : 'achter'}.`;
+        })()
+      : null;
   return (
     <Card title="De race van de jaren" subtitle="Opgeteld door het jaar heen. Loop je voor of achter op eerdere jaren?">
+      {verdict && <div className="solar-readout">{verdict}</div>}
       <svg className="solar-race" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Opgetelde opbrengst per jaar, door het jaar heen">
         {ticks.map((t) => (
           <g key={t}>
@@ -364,7 +404,7 @@ function YearRace({ m }: { m: Model }) {
 }
 
 /** Een dag in detail: het vermogen per kwartier, met een strook van de laatste dagen om uit te kiezen. */
-function DayProfile({ quarters }: { quarters: SolarQuartersData }) {
+function DayProfile({ quarters, lastDay }: { quarters: SolarQuartersData; lastDay: string }) {
   const keys = useMemo(() => Object.keys(quarters.days).sort(), [quarters]);
   const kwhOf = useCallback((k: string) => quarters.days[k].reduce((s, w) => s + w, 0) * 0.25 / 1000, [quarters]);
   const [picked, setPicked] = useState<string | null>(null);
@@ -413,8 +453,13 @@ function DayProfile({ quarters }: { quarters: SolarQuartersData }) {
         <path d={line} className="day-line" fill="none" />
         <circle cx={x(peakIdx)} cy={y(peakW)} r={5} className="day-peak" />
       </svg>
+      {keys[keys.length - 1] < lastDay && (
+        <p className="hint">
+          De kwartierdata loopt tot en met {shortDate(keys[keys.length - 1])}; de dagtotalen hierboven lopen tot en met {shortDate(lastDay)}.
+        </p>
+      )}
       <div className="day-strip" role="radiogroup" aria-label="Kies een dag">
-        {keys.map((k) => (
+        {keys.map((k, idx) => (
           <button
             key={k}
             type="button"
@@ -425,7 +470,10 @@ function DayProfile({ quarters }: { quarters: SolarQuartersData }) {
             onClick={() => setPicked(k)}
           >
             <i style={{ height: `${Math.max(4, (kwhOf(k) / dayMax) * 100)}%` }} />
-            <span>{parse(k).d}</span>
+            <span>
+              {parse(k).d}
+              {(parse(k).d === 1 || idx === 0) && <em>{MONTHS[parse(k).m - 1]}</em>}
+            </span>
           </button>
         ))}
       </div>
@@ -470,10 +518,11 @@ export function SolarPage({ kwp, panelen }: Props) {
     <div className="span-2 solar-page">
       <Hero m={model} solar={solar} kwp={kwp} panelen={panelen} />
       <Records m={model} />
+      <Coverage m={model} />
       <CalendarHeat m={model} />
       <SeasonMatrix m={model} />
       <YearRace m={model} />
-      {quarters.data && Object.keys(quarters.data.days).length > 0 && <DayProfile quarters={quarters.data} />}
+      {quarters.data && Object.keys(quarters.data.days).length > 0 && <DayProfile quarters={quarters.data} lastDay={model.last} />}
     </div>
   );
 }

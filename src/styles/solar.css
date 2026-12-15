@@ -525,3 +525,39 @@
   color: var(--text-primary);
   font-weight: 700;
 }
+
+/* ronde 5: uitleg bij de records, maandnaam in de dagstrook, rustiger jaarkiezer, maanden met kleine letter */
+.solar-coverage {
+  margin: 4px 2px 0;
+}
+.solar-record-note {
+  text-transform: none;
+}
+.solar-record-note::first-letter {
+  text-transform: uppercase;
+}
+.day-strip button > span {
+  position: relative;
+}
+.day-strip button > span em {
+  position: absolute;
+  left: 50%;
+  bottom: -13px;
+  transform: translateX(-50%);
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+.day-strip {
+  padding-bottom: 16px;
+}
+.year-chips button,
+.year-chips button:hover {
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+.year-chips button:not(.active) {
+  background: var(--surface-2);
+}
