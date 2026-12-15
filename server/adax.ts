@@ -45,8 +45,18 @@ let syncing: Promise<void> | null = null;
 const creds = () => ({ id: process.env.ADAX_CLIENT_ID?.trim(), secret: process.env.ADAX_CLIENT_SECRET?.trim() });
 const configured = () => Boolean(creds().id && creds().secret);
 
-async function authenticate(): Promise<string> {
-  if (token && token.expires > Date.now() + 60_000) return token.access;
+let authenticating: Promise<string> | null = null;
+
+/** Maar één inlogpoging tegelijk: sync en uurmeting starten tegelijk en vroegen anders elk een eigen token aan. */
+function authenticate(): Promise<string> {
+  if (token && token.expires > Date.now() + 60_000) return Promise.resolve(token.access);
+  authenticating ??= login().finally(() => {
+    authenticating = null;
+  });
+  return authenticating;
+}
+
+async function login(): Promise<string> {
   const { id, secret } = creds();
   const body = new URLSearchParams({ grant_type: 'password', username: id ?? '', password: secret ?? '' });
   // de documentatie noemt zowel /auth/ als /auth/token; we proberen beide
@@ -67,7 +77,9 @@ async function call<T>(path: string): Promise<T> {
       continue;
     }
     if (!res.ok) throw new Error(`Adax ${path}: ${res.status}`);
-    return (await res.json()) as T;
+    const body = (await res.json()) as T | null;
+    if (body === null || typeof body !== 'object') throw new Error(`Adax ${path}: leeg antwoord`);
+    return body;
   }
   throw new Error(`Adax ${path}: niet toegestaan`);
 }
@@ -129,7 +141,8 @@ async function sampleHourly(): Promise<void> {
     }
     if (changed) await writeJson(HOURLY, stored);
   } catch (e) {
-    console.error(`Adax uurverbruik: ${e instanceof Error ? e.message : String(e)}`);
+    const oorzaak = e instanceof Error && e.cause instanceof Error ? ` (${e.cause.message})` : '';
+    console.error(`${new Date().toISOString()} Adax uurverbruik: ${e instanceof Error ? e.message : String(e)}${oorzaak}`);
   } finally {
     hourlyBusy = false;
   }
