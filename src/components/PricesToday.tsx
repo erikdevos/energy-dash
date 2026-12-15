@@ -35,13 +35,13 @@ export function PricesToday({ opslag, eb, vastNormaal, vastDal }: Props) {
   const hours = (data?.prices ?? []).map((x) => ({ t: new Date(x.t), p: x.price * 1.21 + opslag + eb }));
   const dayKey = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
   const todayKey = dayKey(new Date(now));
-  const today = hours.filter((h) => dayKey(h.t) === todayKey);
   const tomorrow = hours.filter((h) => dayKey(h.t) > todayKey);
   const nowHour = hours.find((h) => h.t.getTime() <= now && now < h.t.getTime() + 3_600_000);
-  const restToday = today.filter((h) => h.t.getTime() + 3_600_000 > now);
-  const blockToday = cheapestBlock(restToday, 3);
-  const blockTomorrow = tomorrow.length ? cheapestBlock(tomorrow.filter((h) => h.t.getHours() >= 7 && h.t.getHours() < 23), 3) : null;
-  const priciest = today.length ? today.reduce((a, b) => (b.p > a.p ? b : a)) : null;
+  // vooruitkijken: de komende 24 uur, niet de kalenderdag (anders is 's avonds het meeste al voorbij)
+  const ahead = hours.filter((h) => h.t.getTime() + 3_600_000 > now && h.t.getTime() < now + 24 * 3_600_000);
+  const cheapest = cheapestBlock(ahead, 3);
+  const priciest = ahead.length ? ahead.reduce((a, b) => (b.p > a.p ? b : a)) : null;
+  const dayWord = (d: Date) => (dayKey(d) > todayKey ? 'morgen' : 'vandaag');
 
   const labels = hours.map((h) =>
     h.t.toLocaleString('nl-NL', { weekday: 'short', hour: '2-digit', timeZone: 'Europe/Amsterdam' }).replace(',', ''),
@@ -51,7 +51,7 @@ export function PricesToday({ opslag, eb, vastNormaal, vastDal }: Props) {
   return (
     <Card
       title="Stroomprijs vandaag en morgen"
-      subtitle="Wat je per kWh zou betalen met een dynamisch contract (beursprijs + opslag + belasting). Morgen verschijnt rond 13 uur."
+      subtitle={`Wat je per kWh zou betalen met een dynamisch contract (beursprijs + opslag + belasting).${tomorrow.length ? '' : ' Morgen verschijnt rond 13 uur.'}`}
       className="span-2"
     >
       {error && <p className="error-line">Prijzen ophalen lukt niet: {error}</p>}
@@ -63,28 +63,21 @@ export function PricesToday({ opslag, eb, vastNormaal, vastDal }: Props) {
             <Rich as="span" className="stat-note">jouw vaste prijs: {fmt.perKwh(vastNormaal)} normaal, {fmt.perKwh(vastDal)} dal</Rich>
           </div>
         )}
-        {blockToday && (
+        {cheapest && (
           <div className="stat">
-            <span className="stat-label">Goedkoopste 3 uur vandaag</span>
+            <span className="stat-label">Goedkoopste 3 uur, komende 24 uur</span>
             <span className="stat-value">
-              {hourLabel(blockToday.start)}-{hourLabel(blockToday.end)}
+              {dayWord(cheapest.start)} {hourLabel(cheapest.start)}-{hourLabel(cheapest.end)}
             </span>
-            <Rich as="span" className="stat-note">gemiddeld {fmt.perKwh(blockToday.avg)}</Rich>
-          </div>
-        )}
-        {blockTomorrow && (
-          <div className="stat">
-            <span className="stat-label">Goedkoopste 3 uur morgen</span>
-            <span className="stat-value">
-              {hourLabel(blockTomorrow.start)}-{hourLabel(blockTomorrow.end)}
-            </span>
-            <Rich as="span" className="stat-note">gemiddeld {fmt.perKwh(blockTomorrow.avg)}</Rich>
+            <Rich as="span" className="stat-note">gemiddeld {fmt.perKwh(cheapest.avg)}</Rich>
           </div>
         )}
         {priciest && (
           <div className="stat">
-            <span className="stat-label">Duurste uur vandaag</span>
-            <span className="stat-value">{hourLabel(priciest.t)}</span>
+            <span className="stat-label">Duurste uur, komende 24 uur</span>
+            <span className="stat-value">
+              {dayWord(priciest.t)} {hourLabel(priciest.t)}
+            </span>
             <Rich as="span" className="stat-note">{fmt.perKwh(priciest.p)}</Rich>
           </div>
         )}

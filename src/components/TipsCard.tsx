@@ -53,6 +53,29 @@ export function TipsCard({ data, vastNormaal, vastDal, dalVanafUur, vasteDeel, t
 
   const spreadPct = pctCheaper(Math.max(...profile), Math.min(...profile), vasteDeel);
 
+  // per apparaat: het beste startmoment in de uren die nog komen (vandaag en morgen), en wat dat scheelt ten opzichte van nu starten
+  const liveFor = (t: (typeof tips)[number]) => {
+    const prices = ahead.map((h) => h.p);
+    const options = ahead.map((h, i) => ({ i, h: localHour(h.t) })).filter((o) => o.h >= t.spec.vanaf && o.h <= t.spec.totStart);
+    let b: { i: number; c: number } | null = null;
+    for (const o of options) {
+      const c = sessionCost(prices, o.i, t.spec.uren, 1);
+      if (!Number.isNaN(c) && (!b || c < b.c)) b = { i: o.i, c };
+    }
+    const nu = sessionCost(prices, 0, t.spec.uren, 1);
+    if (!b || Number.isNaN(nu)) return null;
+    const start = ahead[b.i].t;
+    return {
+      start,
+      perKwh: b.c,
+      nuPerKwh: nu,
+      dayLabel: localDay(start) > localDay(new Date(now)) ? 'morgen' : 'vandaag',
+      saving: (nu - b.c) * t.spec.kwh,
+    };
+  };
+  const entries = tips.map((t) => ({ t, live: liveFor(t) }));
+  const worthIt = entries.filter((e) => e.live && e.live.saving >= 0.005);
+
   return (
     <Card
       title="Slim inplannen"
@@ -63,24 +86,17 @@ export function TipsCard({ data, vastNormaal, vastDal, dalVanafUur, vasteDeel, t
         Met je huidige vaste contract levert dit nu niets op, behalve in de daluren. Vanaf een dynamisch contract per 2027 telt elk uur.
       </Rich>
 
+      {entries.length > 0 && ahead.length > 0 && (
+        <p className={`advice tone-${worthIt.length ? 'good' : 'info'}`}>
+          {worthIt.length
+            ? `De komende uren: ${worthIt.map((e) => `${e.t.spec.label.toLowerCase()} ${e.live!.dayLabel} om ${uur(localHour(e.live!.start))} (${pctCheaper(e.live!.nuPerKwh, e.live!.perKwh, vasteDeel)}% goedkoper dan nu)`).join(', ')}.`
+            : 'Vandaag en morgen maakt de starttijd nauwelijks uit. Start gewoon wanneer het uitkomt.'}
+        </p>
+      )}
+
       <ul className="tips-list">
-        {tips.map((t) => {
-          const prices = ahead.map((h) => h.p);
-          const options = ahead.map((h, i) => ({ i, h: localHour(h.t) })).filter((o) => o.h >= t.spec.vanaf && o.h <= t.spec.totStart);
-          let live: { start: Date; perKwh: number; nuPerKwh: number; dayLabel: string } | null = null;
-          if (options.length > 0) {
-            let b: { i: number; c: number } | null = null;
-            for (const o of options) {
-              const c = sessionCost(prices, o.i, t.spec.uren, 1);
-              if (!Number.isNaN(c) && (!b || c < b.c)) b = { i: o.i, c };
-            }
-            const nu = sessionCost(prices, 0, t.spec.uren, 1);
-            if (b && !Number.isNaN(nu)) {
-              const start = ahead[b.i].t;
-              live = { start, perKwh: b.c, nuPerKwh: nu, dayLabel: localDay(start) > localDay(new Date(now)) ? 'morgen' : 'vandaag' };
-            }
-          }
-          const liveSaving = live ? (live.nuPerKwh - live.perKwh) * t.spec.kwh : 0;
+        {entries.map(({ t, live }) => {
+          const liveSaving = live ? live.saving : 0;
           const good = t.perBeurt >= 0.005;
           return (
             <li key={t.spec.label} className="tip">
@@ -99,7 +115,6 @@ export function TipsCard({ data, vastNormaal, vastDal, dalVanafUur, vasteDeel, t
                   <strong>{live.dayLabel}</strong> start om {uur(localHour(live.start))}: {pctCheaper(live.nuPerKwh, live.perKwh, vasteDeel)}% goedkoper dan nu starten.
                 </Rich>
               )}
-              {live && liveSaving < 0.005 && <p className="tip-live">Vandaag en morgen: nu starten is ongeveer net zo goed.</p>}
               <details className="tip-more">
                 <summary>Hoe is dit berekend</summary>
                 <Rich as="p">
@@ -127,7 +142,7 @@ export function TipsCard({ data, vastNormaal, vastDal, dalVanafUur, vasteDeel, t
           <li className="tip">
             <div className="tip-head">
               <span className="tip-name">Zonuren, vanaf 2027</span>
-              <span className="tip-badge">{zon.afname - zon.perKwh < 0.02 ? 'terugleveren levert ~niets' : `${Math.round((zon.perKwh / (zon.afname - zon.perKwh)) * 100)}% meer waard`}</span>
+              <span className="tip-badge">{zon.afname - zon.perKwh < 0.02 ? 'terugleveren levert ~niets' : `${fmt.perKwh(zon.perKwh)} meer per kWh`}</span>
             </div>
             <p className="tip-big">Gebruik zelf wat je opwekt</p>
             <Rich as="p" className="tip-text">

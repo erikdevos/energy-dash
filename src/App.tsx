@@ -604,9 +604,8 @@ export default function App() {
 
           {tab === 'nu' && (
             <>
-              <LivePanel live={live} sinceNota={sinceNota} />
+              <LivePanel live={live} sinceNota={sinceNota} dalVanafUur={startpunt.belasting.dalVanafUur} />
               <SolarCard live={live} maanden={maanden} kwp={(startpunt.zon.panelen * startpunt.zon.wpPerPaneel) / 1000} onTab={setTab} />
-              {settlement && <SettlementCard s={settlement} termijnbedrag={termijnbedrag ?? 0} />}
               <PricesToday
                 opslag={presetMap.dyn2027?.apply(startpunt).contract.opslag ?? 0.018}
                 eb={startpunt.belasting.energiebelasting}
@@ -702,6 +701,7 @@ export default function App() {
 
           {tab === 'gegevens' && (
             <>
+              {settlement && <SettlementCard s={settlement} termijnbedrag={termijnbedrag ?? 0} />}
               {notas && notaModels && target && (
                 <JaarnotasPanel
                   set={notas}

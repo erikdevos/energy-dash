@@ -1440,3 +1440,16 @@ input[type='radio'] {
   font-size: 11.5px;
   box-shadow: none;
 }
+
+/* dagmarkering in de meetgrafiek op de Nu-pagina */
+.day-line {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  opacity: 0.45;
+}
+
+.day-label {
+  text-anchor: start;
+  font-weight: 650;
+}

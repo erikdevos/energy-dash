@@ -22,6 +22,10 @@ interface Props {
   format?: (v: number) => string;
   height?: number;
   tickEvery?: number;
+  /** eenheid, getoond bij het bovenste getal van de y-as (bv. "kWh") */
+  unit?: string;
+  /** begin van een nieuwe dag (of andere periode): index van de kolom en het label erbij */
+  dayStarts?: Array<{ index: number; label: string }>;
   /** extra regels onderaan de tooltip, bv. totaal */
   extraRows?: (i: number) => TooltipRow[];
   /**
@@ -63,6 +67,8 @@ export function StackedColumns({
   format = fmt.kwh,
   height = 260,
   tickEvery = 1,
+  unit,
+  dayStarts,
   extraRows,
   markers,
 }: Props) {
@@ -161,6 +167,7 @@ export function StackedColumns({
               />
               <text x={M.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="tick">
                 {fmt.tick(t)}
+                {unit && t === ticks[ticks.length - 1] ? ` ${unit}` : ''}
               </text>
             </g>
           ))}
@@ -203,6 +210,14 @@ export function StackedColumns({
                 ),
               ),
             )}
+          {dayStarts?.map((d) => (
+            <g key={`dag-${d.index}`} aria-hidden="true">
+              <line x1={M.left + band * d.index} x2={M.left + band * d.index} y1={M.top} y2={height - M.bottom} className="day-line" />
+              <text x={M.left + band * d.index + 4} y={M.top + 9} className="tick day-label">
+                {d.label}
+              </text>
+            </g>
+          ))}
           {categories.map((label, i) =>
             i % tickEvery === 0 ? (
               <text key={i} x={columns[i].cx} y={height - 8} textAnchor="middle" className="tick">

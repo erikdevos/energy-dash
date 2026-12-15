@@ -19,8 +19,33 @@ const RANGES = {
 } as const;
 type Range = keyof typeof RANGES;
 
+/** Dal: werkdagen vanaf `vanaf` uur tot 07:00 en het hele weekend (zelfde regel als het model, simulate.ts). */
+function isDalAt(d: Date, vanaf: number): boolean {
+  const local = new Date(d.toLocaleString('en-US', { timeZone: 'Europe/Amsterdam' }));
+  const dow = local.getDay();
+  return dow === 0 || dow === 6 || local.getHours() >= vanaf || local.getHours() < 7;
+}
+
+/** Het huidige tarief en wanneer het wisselt, voor het vaste contract (tot 1 januari 2027). */
+function tariffNow(now: Date, vanaf: number): { dal: boolean; until: string } | null {
+  if (now.getTime() >= Date.UTC(2027, 0, 1)) return null;
+  const dal = isDalAt(now, vanaf);
+  const top = new Date(Math.ceil(now.getTime() / 3_600_000) * 3_600_000);
+  for (let h = 0; h < 96; h++) {
+    const t = new Date(top.getTime() + h * 3_600_000);
+    if (isDalAt(t, vanaf) !== dal) {
+      const sameDay = t.toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' }) === now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
+      const time = t.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
+      return { dal, until: sameDay ? time : `${t.toLocaleDateString('nl-NL', { weekday: 'long', timeZone: 'Europe/Amsterdam' })} ${time}` };
+    }
+  }
+  return { dal, until: '' };
+}
+
 interface Props {
   live: { data: LiveReading | null; error: string | null };
+  /** werkdagen: vanaf dit (lokale) uur geldt het daltarief */
+  dalVanafUur: number;
   /** eindstanden van de laatste jaarnota, om het lopende notajaar te tonen */
   sinceNota?: {
     sinds: string;
@@ -28,7 +53,7 @@ interface Props {
   };
 }
 
-export function LivePanel({ live, sinceNota }: Props) {
+export function LivePanel({ live, sinceNota, dalVanafUur }: Props) {
   const [range, setRange] = useState<Range>('48u');
   const { days, res } = RANGES[range];
   const fetchHistory = useCallback(() => api.history(days, res), [days, res]);
@@ -53,8 +78,17 @@ export function LivePanel({ live, sinceNota }: Props) {
       }) + (h.gap ? ' (deels geschat)' : ''),
   );
   const first = hist.data?.first ? new Date(hist.data.first) : null;
+  // begin van elke nieuwe dag in de meetgrafiek (alleen bij kwartier- en uurvakken)
+  const dayStarts = daily
+    ? []
+    : buckets.flatMap((h, index) => {
+        const t = new Date(h.t);
+        const hm = t.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Amsterdam' });
+        return hm === '00:00' && index > 0 ? [{ index, label: t.toLocaleDateString('nl-NL', { weekday: 'short', timeZone: 'Europe/Amsterdam' }) }] : [];
+      });
 
   const mode = r?.mode ?? hist.data?.mode;
+  const tariff = r && mode === 'live' ? tariffNow(new Date(r.ts), dalVanafUur) : null;
   const sinceToday = r?.today.since ? new Date(r.today.since) : null;
   const todayLabel =
     sinceToday && sinceToday.getHours() * 60 + sinceToday.getMinutes() > 30
@@ -94,6 +128,15 @@ export function LivePanel({ live, sinceNota }: Props) {
           ) : null}{' '}
           {r?.device ?? 'Chargee Sparky'}
           {r && ` · ${new Date(r.ts).toLocaleTimeString('nl-NL')}`}
+          {tariff && (
+            <>
+              {' '}
+              <span className={`pill ${tariff.dal ? 'pill-live' : ''}`}>
+                {tariff.dal ? 'Daltarief' : 'Normaal tarief'}
+                {tariff.until && ` tot ${tariff.until}`}
+              </span>
+            </>
+          )}
         </>
       }
     >
@@ -183,6 +226,8 @@ export function LivePanel({ live, sinceNota }: Props) {
           format={(v) => `${fmt.one(v)} kWh`}
           tickEvery={RANGES[range].tick}
           height={170}
+          unit="kWh"
+          dayStarts={dayStarts}
           extraRows={(i) => {
             const b = buckets[i];
             const rows = [{ label: 'waarvan afname in dal', value: `${fmt.one(b.impD)} kWh`, strong: false }];
@@ -195,9 +240,10 @@ export function LivePanel({ live, sinceNota }: Props) {
       )}
       {first && (
         <Rich as="p" className="hint">
+          {mode === 'live' && r ? `Meting loopt, laatste meting ${new Date(r.ts).toLocaleTimeString('nl-NL')}. ` : ''}
           Opgeslagen per kwartier sinds{' '}
           {first.toLocaleString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })} in{' '}
-          <code>data/{mode === 'mock' ? 'p1-mock' : 'p1'}/</code>. Er wordt alleen gemeten zolang de server of de collector draait.
+          <code>data/{mode === 'mock' ? 'p1-mock' : 'p1'}/</code>, zolang de collector of het dashboard draait.
         </Rich>
       )}
     </Card>
