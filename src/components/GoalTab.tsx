@@ -28,6 +28,27 @@ interface Props {
 }
 
 const SIZES = [2, 3, 4, 5, 10, 15, 20];
+/** een maatregel die als laatste minder dan dit per jaar toevoegt, telt nauwelijks mee */
+const WEAK_LAST = 25;
+/** bovengrens van de levensduur van een thuisbatterij (jaren), zie de toelichting bij het batterijblok */
+const BATTERY_LIFE = 15;
+
+/** Index van de snelst terugverdiende optie, of -1 als geen enkele zich terugverdient. */
+function fastestPayback(years: number[]): number {
+  const best = Math.min(...years.filter(Number.isFinite));
+  return Number.isFinite(best) ? years.indexOf(best) : -1;
+}
+
+function PaybackNote({ years, fastest }: { years: number; fastest: boolean }) {
+  if (!Number.isFinite(years)) return <>verdient zich niet terug</>;
+  return (
+    <>
+      terugverdiend in {years.toFixed(1).replace('.', ',')} jaar
+      {fastest && <span className="pill pill-live">snelst terugverdiend</span>}
+      {years > BATTERY_LIFE && <span className="pill pill-warn">langer dan de levensduur</span>}
+    </>
+  );
+}
 
 export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnbedrag }: Props) {
   const [basis, setBasis] = useState<'nu' | 'plannen'>('plannen');
@@ -88,10 +109,16 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
   const besloten = sumOf('besloten');
   const gedragSaving = sumOf('gedrag');
   const invest = sumOf('investering');
+  // het totaal telt de afgeronde delen op, zodat de som op het scherm klopt
+  const maatregelen = Math.round(besloten) + Math.round(gedragSaving) + Math.round(invest);
   const rowsKey = rows.map((r) => (basis === 'nu' ? r.savingNow : r.savingPlanned));
   const best = Math.max(...rowsKey, 1);
+  const rowYears = rows.map((r, i) => (rowsKey[i] > 0 ? (r.kwh * perKwh) / rowsKey[i] : Infinity));
+  const rowFastest = fastestPayback(rowYears);
   const ppKey = ppRows.map((r) => (basis === 'nu' ? r.savingNow : r.savingPlanned));
   const ppBest = Math.max(...ppKey, 1);
+  const ppYears = ppRows.map((_, i) => (ppKey[i] > 0 ? ((i + 1) * ppPrice) / ppKey[i] : Infinity));
+  const ppFastest = fastestPayback(ppYears);
 
   return (
     <>
@@ -99,28 +126,46 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
         <div className="sit-top">
           <div className="sit-main">
             <span className="eyebrow">Doel 2027</span>
-            <h2 className="sit-title">Van {fmt.eur(goal.extra)} extra kosten naar {fmt.eur(Math.max(0, remaining))} per jaar.</h2>
+            <h2 className="sit-title">
+              {remaining > 0
+                ? `Van ${fmt.eur(goal.extra)} extra kosten naar ${fmt.eur(remaining)} extra per jaar.`
+                : `Van ${fmt.eur(goal.extra)} extra kosten naar ${fmt.eur(-remaining)} onder je kosten van nu.`}
+            </h2>
             <Rich as="p" className="sit-sub">
               Zonder maatregelen kost het einde van de saldering je {fmt.eur(goal.extra)} per jaar extra. Met wat al vaststaat, gedrag dat niets kost en
-              de investeringen hieronder houd je {fmt.eur(Math.max(0, remaining))} per jaar over.
+              de investeringen hieronder haal je daar {fmt.eur(maatregelen)} van terug.
             </Rich>
           </div>
         </div>
         <div className="sit-stats">
           <div className="stat-block">
             <span className="kpi-label">Extra kosten door het einde van saldering</span>
-            <span className="kpi-value bad">{fmt.eur(goal.extra)}</span>
-            <Rich as="span" className="kpi-sub">per jaar, met een dynamisch contract en zonder maatregelen (vast: {fmt.eur(goal.vast - goal.now)}).</Rich>
+            <span className="kpi-value">
+              {fmt.eur(goal.extra)} <small className="kpi-unit">per jaar</small>
+            </span>
+            <Rich as="span" className="kpi-sub">met een dynamisch contract en zonder maatregelen (vast contract: {fmt.eur(goal.vast - goal.now)}).</Rich>
           </div>
           <div className="stat-block">
-            <span className="kpi-label">Airco</span>
-            <span className="kpi-value good">{fmt.eur(besloten)}</span>
-            <Rich as="span" className="kpi-sub">per jaar minder. Daarna nog {fmt.eur(gedragSaving)} met gedrag dat niets kost en {fmt.eur(invest)} met de rest.</Rich>
+            <span className="kpi-label">Wat je ertegenover zet</span>
+            <span className="kpi-value good">
+              − {fmt.eur(maatregelen)} <small className="kpi-unit">per jaar</small>
+            </span>
+            <Rich as="span" className="kpi-sub">
+              Staat al vast (airco): {fmt.eur(besloten)}. Gedrag dat niets kost: {fmt.eur(gedragSaving)}. Investeringen: {fmt.eur(invest)}.
+            </Rich>
           </div>
           <div className="stat-block highlight">
             <span className="kpi-label">Wat er overblijft</span>
-            <span className="kpi-value">{fmt.eur(Math.max(0, remaining))}</span>
-            <Rich as="span" className="kpi-sub">per jaar extra ten opzichte van nu (2027: {fmt.eur(seq.end)} in totaal, nu {fmt.eur(goal.now)}).</Rich>
+            {remaining > 0 ? (
+              <span className="kpi-value">
+                {fmt.eur(remaining)} <small className="kpi-unit">extra per jaar</small>
+              </span>
+            ) : (
+              <span className="kpi-value good">
+                {fmt.eur(-remaining)} <small className="kpi-unit">minder dan nu</small>
+              </span>
+            )}
+            <Rich as="span" className="kpi-sub">in 2027 {fmt.eurPerJaar(seq.end)}, nu {fmt.eurPerJaar(goal.now)}.</Rich>
           </div>
         </div>
       </section>
@@ -149,6 +194,11 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
                   <Rich as="span" className="supplier-sub">
                     {s.lever.soort === 'besloten' ? 'Staat al vast, kost niets extra' : s.lever.soort === 'gedrag' ? 'Gedrag, kost niets' : 'Investering'} · {s.lever.detail}
                   </Rich>
+                  {s.savingLast < WEAK_LAST && (
+                    <span className="pill pill-warn">
+                      {s.savingAlone > 2 * s.savingLast ? 'Andere maatregelen nemen dit grotendeels over' : 'Levert weinig op'}
+                    </span>
+                  )}
                 </span>
                 <span className="supplier-total">
                   <strong>{fmt.eur(s.saving)} per jaar</strong>
@@ -194,7 +244,7 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
           {rows.map((r, i) => {
             const saving = rowsKey[i];
             const price = r.kwh * perKwh;
-            const years = saving > 0 ? price / saving : Infinity;
+            const years = rowYears[i];
             return (
               <div key={r.kwh} role="listitem" className="supplier">
                 <div className="supplier-row battery-row">
@@ -207,7 +257,7 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
                   </span>
                   <span className="supplier-total">
                     <strong>{fmt.eur(saving)} per jaar</strong>
-                    <Rich as="span" className="supplier-sub">{Number.isFinite(years) ? `terugverdiend in ${years.toFixed(1).replace('.', ',')} jaar` : 'verdient zich niet terug'}</Rich>
+                    <span className="supplier-sub"><PaybackNote years={years} fastest={i === rowFastest} /></span>
                   </span>
                 </div>
               </div>
@@ -251,7 +301,7 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
             const n = i + 1;
             const saving = ppKey[i];
             const price = n * ppPrice;
-            const years = saving > 0 ? price / saving : Infinity;
+            const years = ppYears[i];
             return (
               <div key={n} role="listitem" className="supplier">
                 <div className="supplier-row battery-row">
@@ -264,7 +314,7 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
                   </span>
                   <span className="supplier-total">
                     <strong>{fmt.eur(saving)} per jaar</strong>
-                    <Rich as="span" className="supplier-sub">{Number.isFinite(years) ? `terugverdiend in ${years.toFixed(1).replace('.', ',')} jaar` : 'verdient zich niet terug'}</Rich>
+                    <span className="supplier-sub"><PaybackNote years={years} fastest={i === ppFastest} /></span>
                   </span>
                 </div>
               </div>
@@ -315,8 +365,8 @@ function TermijnPlanner({ scenario, fallback, data, termijnbedrag }: { scenario:
   const end = balance[11];
   const values = { plus: balance.map((b) => Math.max(0, b)), min: balance.map((b) => Math.max(0, -b)) };
   const presets = [
-    { label: `Eerlijk: ${fmt.eur(up5(fair))}`, v: up5(fair) },
-    { label: `Nooit achter: ${fmt.eur(up5(safe))}`, v: up5(safe) },
+    { label: `Nooit achter: ${fmt.eur(up5(safe))} (aanbevolen)`, v: up5(safe) },
+    { label: `Gemiddeld: ${fmt.eur(up5(fair))}`, v: up5(fair) },
     { label: `Als niets lukt: ${fmt.eur(up5(worst))}`, v: up5(worst) },
   ];
 
@@ -324,9 +374,10 @@ function TermijnPlanner({ scenario, fallback, data, termijnbedrag }: { scenario:
     <div className="termijn-planner">
       <h3>Welk maandbedrag past hierbij?</h3>
       <Rich as="p" className="hint">
-        Je verwachte kosten in 2027 met deze keuzes zijn {fmt.eur(total)}, ongeveer {fmt.eur(fair)} per maand. Nu betaal je {fmt.eur(termijnbedrag)} per maand.
-        Een laag bedrag geeft aan het eind een grote nota, een hoger bedrag is veiliger. "Nooit achter" is het laagste bedrag waarbij je in geen enkele maand achterloopt;
-        "Als niets lukt" is het maandbedrag zonder maatregelen (alleen het dynamische contract).
+        {total < 0
+          ? `Met deze keuzes krijg je in 2027 naar verwachting ${fmt.eur(-total)} terug over het hele jaar.`
+          : `Met deze keuzes zijn je kosten in 2027 ${fmt.eur(total)}, ongeveer ${fmt.eur(fair)} per maand.`}{' '}
+        Nu betaal je {fmt.eur(termijnbedrag)} per maand. Kies "Nooit achter" om in geen enkele maand achter te lopen; "Als niets lukt" is het bedrag zonder maatregelen.
       </Rich>
       <div className="termijn-line">
         <span>Jouw maandbedrag:</span>
@@ -337,9 +388,9 @@ function TermijnPlanner({ scenario, fallback, data, termijnbedrag }: { scenario:
           </button>
         ))}
       </div>
-      <p className={low < 0 ? 'hint' : 'hint'}>
-        {low < 0 ? `Laagste stand: ${fmt.eur(low)} eind ${FULL[lowMonth]}, je loopt dan achter. ` : 'Je loopt in 2027 nooit achter. '}
-        Eind december staat je saldo op {fmt.eur(end)}{end < 0 ? ' (dit betaal je bij)' : ' (dit krijg je terug)'}.
+      <p className="hint">
+        {low < 0 ? `Eind ${FULL[lowMonth]} loop je ${fmt.eur(-low)} achter. ` : 'Je loopt in 2027 nooit achter. '}
+        {end < 0 ? `Eind december betaal je ${fmt.eur(-end)} bij.` : `Eind december krijg je ${fmt.eur(end)} terug.`}
       </p>
       <StackedColumns
         ariaLabel="Saldo per maand in 2027 bij je maandbedrag: boven de lijn heb je tegoed, eronder loop je achter"

@@ -1424,3 +1424,19 @@ input[type='radio'] {
   font-size: 13.5px;
   line-height: 1.5;
 }
+
+/* pillen naast of onder de subtekst van een rij (Doel 2027: markeringen bij maatregelen en batterijen) */
+.supplier-sub .pill {
+  margin-left: 8px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  box-shadow: none;
+}
+
+.supplier-name > .pill {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  box-shadow: none;
+}
