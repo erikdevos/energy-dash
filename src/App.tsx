@@ -562,6 +562,13 @@ export default function App() {
         <div className="page-meta">
           <span className="pill">All-electric{notas?.locatie ? ` · ${notas.locatie.plaats}` : ''}</span>
           <span className="pill">{startpunt.zon.panelen} zonnepanelen</span>
+          {live.data?.mode === 'live' && (
+            <span className="pill pill-live">
+              <span className="live-dot" aria-hidden="true" />
+              {live.data.importW - live.data.exportW >= 0 ? 'Van het net' : 'Terug aan het net'}{' '}
+              <strong>{fmt.one(Math.abs(live.data.importW - live.data.exportW) / 1000)} kW</strong>
+            </span>
+          )}
         </div>
       </header>
 
@@ -586,7 +593,6 @@ export default function App() {
               onTogglePlan={(id) => update((s) => setPlan(s, startpunt, id, !planOn(s, startpunt, id)))}
               insights={insights}
               onTab={setTab}
-              liveW={live.data?.mode === 'live' ? live.data.importW - live.data.exportW : null}
               nowOutcome={reference}
               plannedOutcome={outcome}
             />

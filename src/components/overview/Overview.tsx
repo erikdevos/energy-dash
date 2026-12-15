@@ -30,8 +30,6 @@ interface Props {
   onTogglePlan: (id: PlanId) => void;
   insights: Insight[];
   onTab: (t: Tab) => void;
-  /** huidig vermogen in W (positief = afname), null zonder meting */
-  liveW: number | null;
   nowOutcome: Outcome;
   plannedOutcome: Outcome | null;
 }
@@ -51,7 +49,11 @@ export function Overview(p: Props) {
         <div className="sit-top">
           <div className="sit-main">
             <span className="eyebrow">Jouw situatie</span>
-            <h2 className="sit-title">Vanaf 2027 betaal je zo'n {fmt.eur(p.statusQuo2027)} per jaar voor stroom.</h2>
+            <h2 className="sit-title">
+              {anyPlan
+                ? `Vanaf 2027 betaal je zo'n ${fmt.eur(p.withPlans2027)} per jaar voor stroom, met jouw plannen en na het stoppen van saldering.`
+                : `Vanaf 2027 betaal je zo'n ${fmt.eur(p.statusQuo2027)} per jaar voor stroom na het stoppen van saldering.`}
+            </h2>
             <Rich as="p" className="sit-sub">
               Per 1 januari 2027: {KEUZE.leverancier} {KEUZE.naam}, voorschot {fmt.eur2(KEUZE.voorschotPerMaand)} per maand (aanbod {fmt.eur(KEUZE.jaarkostenAanbod)} per jaar).
             </Rich>
@@ -60,19 +62,13 @@ export function Overview(p: Props) {
                 ? `Dat is ${fmt.eur(delta)} meer dan nu, vooral doordat de saldering stopt.`
                 : `Dat is ${fmt.eur(-delta)} minder dan nu.`}{' '}
               {anyPlan
-                ? `Met jouw plannen blijft er ${fmt.eur(p.withPlans2027)} over${bestPlan ? `, met ${bestPlan.label.toLowerCase()} als grootste besparing (${fmt.eur(-bestPlan.value)} per jaar)` : ''}.`
+                ? `Je plannen schelen zo'n ${fmt.eur(p.statusQuo2027 - p.withPlans2027)} per jaar${bestPlan ? `, met ${bestPlan.label.toLowerCase()} als grootste besparing (${fmt.eur(-bestPlan.value)} per jaar)` : ''}.`
                 : 'Zet hieronder je plannen aan om te zien wat ze opleveren.'}
             </Rich>
           </div>
           <div className="sit-aside">
-            {p.liveW !== null && (
-              <span className="sit-live">
-                <span className="live-dot" aria-hidden="true" />
-                {p.liveW >= 0 ? 'Nu van het net' : 'Nu terug aan het net'} <strong>{fmt.one(Math.abs(p.liveW) / 1000)} kW</strong>
-              </span>
-            )}
             <button type="button" className="primary-btn" onClick={() => p.onTab('doel')}>
-              Bekijk het plan
+              Naar Doel 2027
             </button>
           </div>
         </div>
@@ -81,7 +77,7 @@ export function Overview(p: Props) {
             <span className="kpi-label">Dit jaar · eindnota 31 december</span>
             {s ? (
               <span className={`kpi-value ${s.saldo <= 0 ? 'good' : 'bad'}`}>
-                {s.saldo <= 0 ? `${fmt.eur(-s.saldo)} terug` : `${fmt.eur(s.saldo)} bijbetalen`}
+                {s.saldo <= 0 ? fmt.eur(-s.saldo) : fmt.eur(s.saldo)} <small className="kpi-unit">{s.saldo <= 0 ? 'terug' : 'bijbetalen'}</small>
               </span>
             ) : (
               <span className="kpi-value">-</span>
@@ -94,19 +90,26 @@ export function Overview(p: Props) {
           </div>
           <div className="stat-block">
             <span className="kpi-label">Vanaf 2027 · zonder plannen</span>
-            <span className="kpi-value bad">{fmt.eur(p.statusQuo2027)} per jaar</span>
+            <span className="kpi-value">
+              {fmt.eur(p.statusQuo2027)} <small className="kpi-unit">per jaar</small>
+            </span>
             <Rich as="span" className="kpi-sub">
-              met een {contractName[p.contract]}. Nu is dat {fmt.eur(p.now)}: zo'n {fmt.eur(p.statusQuo2027 - p.now)} per jaar meer, vooral
-              doordat de saldering stopt.
+              met een {contractName[p.contract]}. Nu is dat {fmt.eurPerJaar(p.now)}.
             </Rich>
           </div>
           <div className="stat-block highlight">
             <span className="kpi-label">Vanaf 2027 · met jouw plannen</span>
-            <span className={`kpi-value ${anyPlan ? 'good' : ''}`}>{fmt.eur(p.withPlans2027)} per jaar</span>
+            {anyPlan ? (
+              <span className="kpi-value good">
+                {fmt.eur(p.withPlans2027)} <small className="kpi-unit">per jaar</small>
+              </span>
+            ) : (
+              <span className="kpi-value empty">Kies een plan</span>
+            )}
             <Rich as="span" className="kpi-sub">
               {anyPlan
                 ? `Je plannen schelen zo'n ${fmt.eur(p.statusQuo2027 - p.withPlans2027)} per jaar.`
-                : 'Zet hieronder je plannen aan om te zien wat ze opleveren.'}
+                : 'Zet hieronder een plan aan (airco, apparaten overdag, thuisbatterij) en zie wat het oplevert.'}
             </Rich>
           </div>
         </div>

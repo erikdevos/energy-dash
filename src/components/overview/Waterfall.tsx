@@ -28,7 +28,7 @@ export function Waterfall({ steps }: { steps: Step[] }) {
         const cls = r.kind === 'total' ? 'total' : r.value > 0 ? 'up' : 'down';
         const value =
           r.kind === 'total'
-            ? `${fmt.eur(r.value)} per jaar`
+            ? fmt.eurPerJaar(r.value)
             : r.toggle && !r.toggle.on
               ? 'niet gedaan'
               : `${r.value > 0 ? '+' : '−'} ${fmt.eur(Math.abs(r.value)).replace('€ ', '€ ')}`;

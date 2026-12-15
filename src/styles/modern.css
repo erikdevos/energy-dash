@@ -1015,21 +1015,31 @@ input[type='radio'] {
   gap: 12px;
 }
 
-.sit-live {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 13px;
-  border-radius: 999px;
+.page-meta .pill-live {
+  gap: 7px;
   background: var(--live-bg);
+  border-color: transparent;
   color: var(--live-ink);
-  font-size: 13px;
-  font-weight: 550;
 }
 
-.sit-live .live-dot {
+.pill-live .live-dot {
   background: currentColor;
   animation: pulse 2.4s infinite;
+}
+
+.kpi-unit {
+  font-size: 0.45em;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.stat-block .kpi-value.empty {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  color: var(--text-muted);
 }
 
 .sit-stats {

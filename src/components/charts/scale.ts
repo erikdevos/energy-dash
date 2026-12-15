@@ -50,6 +50,8 @@ export const fmt = {
   kwh: (v: number) => `${Math.abs(v) >= 100 ? nf0.format(v) : nf1.format(v)} kWh`,
   eur: (v: number) => `€\u00A0${nf0.format(v)}`,
   eur2: (v: number) => `€\u00A0${nf2.format(v)}`,
+  /** jaarbedrag; een negatieve uitkomst is geld terug, geen "€ -274" */
+  eurPerJaar: (v: number) => (v < 0 ? `€\u00A0${nf0.format(-v)} terug per jaar` : `€\u00A0${nf0.format(v)} per jaar`),
   perKwh: (v: number) => `€\u00A0${nf3.format(v)}`,
   pct: (v: number) => `${nf0.format(v * 100)}%`,
   /** automatisch compact voor ticks */
