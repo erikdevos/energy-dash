@@ -649,6 +649,7 @@ export default function App() {
                 onTermijnbedrag={setTermijnbedrag}
                 settlement={settlement}
               />
+              <CostBreakdown outcome={outcome} reference={reference} />
               {plans && (
                 <PlansCard
                   rows={plans.rows}
@@ -658,7 +659,6 @@ export default function App() {
                   onRevert={() => update((s) => revertAll(s, startpunt))}
                 />
               )}
-              <CostBreakdown outcome={outcome} reference={reference} />
               <ComparePanel
                 rows={matrix}
                 batteryLabel={`${fmt.one(scenario.batterij.capaciteitKwh)} kWh`}

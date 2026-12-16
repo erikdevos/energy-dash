@@ -24,7 +24,7 @@ export function CostBreakdown({ outcome, reference }: { outcome: Outcome; refere
                   style={l.eur >= 0 ? { left: '50%', width: `${w}%` } : { right: '50%', width: `${w}%` }}
                 />
               </span>
-              <span className="breakdown-value">{fmt.eur(l.eur)}</span>
+              <span className="breakdown-value">{fmt.eurTerug(l.eur)}</span>
               <span className={`breakdown-diff ${Math.abs(diff) < 1 ? '' : diff < 0 ? 'good' : 'bad'}`}>
                 {Math.abs(diff) < 1 ? '' : `${diff > 0 ? '+' : '-'}${fmt.eur(Math.abs(diff)).replace('€ ', '€')}`}
               </span>
@@ -34,7 +34,7 @@ export function CostBreakdown({ outcome, reference }: { outcome: Outcome; refere
         <div className="breakdown-row total">
           <span className="breakdown-label">Totaal</span>
           <span />
-          <span className="breakdown-value">{fmt.eur(outcome.total)}</span>
+          <span className="breakdown-value">{fmt.eurTerug(outcome.total)}</span>
           <span className="breakdown-diff muted">t.o.v. start</span>
         </div>
       </div>

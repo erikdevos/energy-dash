@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { selfConsumption, selfSufficiency } from '../model/costs';
 import type { Settlement } from '../model/settlement';
 import type { Outcome, Scenario } from '../model/types';
@@ -62,26 +62,65 @@ export function TermijnInput({ value, onChange }: { value: number; onChange: (v:
   );
 }
 
+/** Totaal als groot getal: een tegoed staat als "€ 274 terug", niet als "€ -274". */
+function Total({ value }: { value: number }) {
+  return value < 0 ? (
+    <>
+      {fmt.eur(-value)} <small className="kpi-unit">terug</small>
+    </>
+  ) : (
+    <>{fmt.eur(value)}</>
+  );
+}
+
 export function Summary({ outcome, reference, scenario, scenarioLabel, investments, termijnbedrag, onTermijnbedrag, settlement }: Props) {
   const t = outcome.totals;
   const advies = Math.max(0, outcome.total / 12);
+  const perMaand = outcome.total < 0 ? `${fmt.eur(-outcome.total / 12)} terug` : fmt.eur(outcome.total / 12);
+  // vaste totaalbalk: verschijnt zodra de grote kaart uit beeld scrolt, zodat het resultaat zichtbaar blijft bij het schuiven
+  const valueRef = useRef<HTMLParagraphElement>(null);
+  const [heroOut, setHeroOut] = useState(false);
+  useEffect(() => {
+    const el = valueRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver(([e]) => setHeroOut(!e.isIntersecting), { threshold: 0 });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  const delta = outcome.total - reference.total;
   return (
-    <section className="card hero-card span-2" aria-live="polite">
+    <>
+    <div className="total-bar-wrap span-2">
+      <div className={`total-bar ${heroOut ? 'on' : ''}`} aria-hidden={!heroOut}>
+        <span className="total-bar-label">Verwachte kosten per jaar</span>
+        <strong className="total-bar-value">
+          <Total value={outcome.total} />
+        </strong>
+        <span className={`total-bar-delta ${Math.abs(delta) < 1 ? '' : delta < 0 ? 'good' : 'bad'}`}>
+          {Math.abs(delta) < 1 ? 'gelijk aan je startpunt' : `${delta < 0 ? '▼' : '▲'} ${fmt.eur(Math.abs(delta))} ${delta < 0 ? 'goedkoper' : 'duurder'} dan je startpunt`}
+        </span>
+      </div>
+    </div>
+    <section className="card hero-card summary-hero span-2" aria-live="polite">
       <div className="hero">
         <div>
           <p className="hero-label">Verwachte energiekosten per jaar</p>
-          <p className="hero-value">{fmt.eur(outcome.total)}</p>
+          <p ref={valueRef} className="hero-value">
+            <Total value={outcome.total} />
+          </p>
           <p className="hero-sub">
-            ongeveer {fmt.eur(outcome.total / 12)} per maand · {scenarioLabel}
+            ongeveer {perMaand} per maand · {scenarioLabel}
           </p>
           <Delta value={outcome.total - reference.total} />
           <div className="termijn">
             <div className="termijn-row">
-              <span className="k">Termijnbedrag Greenchoice per maand</span>
+              <span className="k">Termijnbedrag per maand</span>
               <TermijnInput value={termijnbedrag} onChange={onTermijnbedrag} />
             </div>
             <Rich as="p" className="hint">
-              Bij dit scenario past ongeveer {fmt.eur(advies)} per maand
+              {outcome.total > 0
+                ? `Bij dit scenario past ongeveer ${fmt.eur(advies)} per maand`
+                : `Dit scenario eindigt over het jaar met een tegoed van ${fmt.eur(-outcome.total)}. Of je in de winter toch achterloopt, hangt af van het maandverloop (zie Doel 2027)`}
               {settlement &&
                 ` · eindnota huidig contract: ${settlement.saldo <= 0 ? `ca. ${fmt.eur(-settlement.saldo)} terug` : `ca. ${fmt.eur(settlement.saldo)} bijbetalen`}`}
             </Rich>
@@ -111,6 +150,7 @@ export function Summary({ outcome, reference, scenario, scenarioLabel, investmen
         </div>
       </div>
     </section>
+    </>
   );
 }
 

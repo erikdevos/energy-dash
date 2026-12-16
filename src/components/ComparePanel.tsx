@@ -31,10 +31,19 @@ interface Props {
 export function ComparePanel({ rows, batteryLabel, current, saved, onApply, onSave, onLoad, onDelete }: Props) {
   const [name, setName] = useState('');
   const all = rows.flatMap((r) => [r.zonder, r.met]);
-  const best = Math.min(...all);
   const max = Math.max(...all, ...saved.map((s) => s.total), 1);
+  // per jaar groeperen: 2026 kun je niet meer kiezen, dus "laagste" geldt binnen een jaar
+  const yearOf = (r: MatrixRow) => r.preset.label.slice(0, 4);
+  const groups: Array<{ year: string; rows: MatrixRow[]; best: number }> = [];
+  for (const r of rows) {
+    let g = groups.find((x) => x.year === yearOf(r));
+    if (!g) groups.push((g = { year: yearOf(r), rows: [], best: Infinity }));
+    g.rows.push(r);
+    g.best = Math.min(g.best, r.zonder, r.met);
+  }
+  const groupTitle = (year: string) => (year === '2026' ? '2026: loopt af, niet meer te kiezen' : year === '2027' ? '2027: je keuze' : year);
 
-  const cell = (preset: ContractPreset, value: number, battery: boolean) => (
+  const cell = (preset: ContractPreset, value: number, battery: boolean, best: number) => (
     <td>
       <button
         type="button"
@@ -43,7 +52,7 @@ export function ComparePanel({ rows, batteryLabel, current, saved, onApply, onSa
         title="Zet dit scenario in de schuifjes"
       >
         <span className="matrix-bar" style={{ width: `${Math.max(0, (value / max) * 100)}%` }} aria-hidden="true" />
-        <span className="matrix-value">{fmt.eur(value)}</span>
+        <span className="matrix-value">{fmt.eurTerug(value)}</span>
         {value === best && <span className="matrix-tag">laagste</span>}
       </button>
     </td>
@@ -65,13 +74,18 @@ export function ComparePanel({ rows, batteryLabel, current, saved, onApply, onSa
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
-              <tr key={r.preset.id}>
-                <th scope="row">{r.preset.label}</th>
-                {cell(r.preset, r.zonder, false)}
-                {cell(r.preset, r.met, true)}
-              </tr>
-            ))}
+            {groups.map((g) => [
+              <tr key={`g-${g.year}`} className="matrix-group">
+                <th colSpan={3} scope="colgroup">{groupTitle(g.year)}</th>
+              </tr>,
+              ...g.rows.map((r) => (
+                <tr key={r.preset.id}>
+                  <th scope="row">{r.preset.label.replace(/^\d{4}\s·\s/, '')}</th>
+                  {cell(r.preset, r.zonder, false, g.best)}
+                  {cell(r.preset, r.met, true, g.best)}
+                </tr>
+              )),
+            ])}
           </tbody>
         </table>
       </div>
@@ -92,14 +106,14 @@ export function ComparePanel({ rows, batteryLabel, current, saved, onApply, onSa
             onChange={(e) => setName(e.target.value)}
             aria-label="Naam voor het scenario"
           />
-          <button type="submit" className="primary-btn">Bewaar ({fmt.eur(current)})</button>
+          <button type="submit" className="primary-btn">Bewaar ({fmt.eurTerug(current)})</button>
         </form>
         {saved.length > 0 && (
           <ul className="saved-list">
             {saved.map((s) => (
               <li key={s.id}>
                 <button type="button" className="link-btn" onClick={() => onLoad(s)}>{s.name}</button>
-                <span className="saved-value">{fmt.eur(s.total)}</span>
+                <span className="saved-value">{fmt.eurTerug(s.total)}</span>
                 <span className={`delta-small ${s.total < current ? 'good' : s.total > current ? 'bad' : ''}`}>
                   {Math.abs(s.total - current) < 1 ? 'gelijk' : `${s.total < current ? '-' : '+'}${fmt.eur(Math.abs(s.total - current))} t.o.v. nu`}
                 </span>
