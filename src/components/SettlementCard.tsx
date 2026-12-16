@@ -25,10 +25,11 @@ export function SettlementCard({ s, termijnbedrag }: { s: Settlement; termijnbed
   const quitte = rest > 0 ? Math.max(0, (s.kosten - s.termijnenGefactureerd) / rest) : null;
   return (
     <Card
+      className="span-2"
       title="Afrekening huidig contract"
       subtitle={`${datum(s.van)} t/m ${datum(laatsteDag)} · ${s.gemeten ? 'gemeten tot nu + verwachting model' : 'verwachting model'}`}
     >
-      <p className={`settle-result ${s.saldo <= 0 ? 'good' : 'bad'}`}>
+      <p className={`settle-result big ${s.saldo <= 0 ? 'good' : 'bad'}`}>
         {s.saldo <= 0 ? `Je krijgt ongeveer ${fmt.eur(-s.saldo)} terug` : `Je betaalt ongeveer ${fmt.eur(s.saldo)} bij`}
       </p>
       <p className="settle-sub">
@@ -75,7 +76,7 @@ export function SettlementCard({ s, termijnbedrag }: { s: Settlement; termijnbed
             .map(([label, v]) => (
               <div key={label} className="settle-line">
                 <span>{label}</span>
-                <span>{fmt.eur2(v)}</span>
+                <span>{fmt.eur2Terug(v)}</span>
               </div>
             ))}
           <div className="settle-line total">
@@ -84,17 +85,17 @@ export function SettlementCard({ s, termijnbedrag }: { s: Settlement; termijnbed
           </div>
           <div className="settle-line">
             <span>Termijnen (gefactureerd + nog te gaan)</span>
-            <span>{fmt.eur2(-s.termijnen)}</span>
+            <span>{fmt.eur2Terug(-s.termijnen)}</span>
           </div>
           <div className="settle-line total">
             <span>Verwachte eindnota</span>
-            <span>{fmt.eur2(s.saldo)}</span>
+            <span>{fmt.eur2Terug(s.saldo)}</span>
           </div>
         </div>
       </details>
       <Rich as="p" className="hint">
         Je vaste contract loopt af op {datum(s.tot)}, op dezelfde dag dat de saldering stopt. Daarna kies je een nieuw
-        contract: zie "Contracten vergeleken".
+        contract: zie Leveranciers.
       </Rich>
     </Card>
   );

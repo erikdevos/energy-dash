@@ -718,7 +718,7 @@ export default function App() {
                   onRecalibrate={recalibrateWithCurrentPanels}
                 />
               )}
-              <Sources />
+              <Sources zon={location ? { panelen: startpunt.zon.panelen, wp: startpunt.zon.wpPerPaneel, orientation: location.orientation, angle: location.angle } : undefined} />
             </>
           )}
         </main>

@@ -18,7 +18,6 @@ const SOURCES: Array<[string, string, string]> = [
 const ASSUMPTIONS = [
   'Verbruiksprofielen (huishouden, wasmachine, warmtepomp, boiler) zijn gemodelleerde vormen, geen meetdata. Ze worden geschaald op je jaarnota\'s.',
   'Opwek en verbruik zijn afgestemd op je Greenchoice-jaarnota\'s. De opwek staat niet op de nota en is geschat uit afname en teruglevering, tot je de omvormeropbrengst invult.',
-  '20 panelen van 410 Wp op een zuiddak van 35° is een aanname. Pas vermogen en ligging aan; het model stemt de opwek daarna opnieuw af op je nota.',
   'Dal: werkdagen vanaf 21:00 (Enexis Brabant/Limburg) of 23:00 tot 07:00, plus het weekend. Feestdagen tellen niet mee als dal.',
   'Dynamisch onder saldering: teruglevering tegen uurprijs incl. BTW, energiebelasting jaarlijks verrekend. Na 2027: uurprijs zonder BTW.',
   'De slimme batterij en de auto op goedkoopste uren kennen de prijzen en de zon van de komende 24 uur vooraf. In het echt valt de besparing daarom iets lager uit.',
@@ -28,12 +27,19 @@ const ASSUMPTIONS = [
   'Airco: SCOP 4,5 (fabrikanten geven vaak 5,0), max. 4,0 kW warmte; de rest via de radiatoren. Kozijnen: 15% minder warmtevraag is een schatting.',
 ];
 
-export function Sources() {
+interface ZonInfo {
+  panelen: number;
+  wp: number;
+  orientation: string;
+  angle: number;
+}
+
+export function Sources({ zon }: { zon?: ZonInfo }) {
   return (
-    <Card title="Bronnen en aannames" subtitle="Stand 7 oktober 2026. Controleer tarieven altijd bij je eigen contract." className="span-2">
-      <div className="sources">
-        <div>
-          <h3 className="mini-title">Bronnen</h3>
+    <Card title="Bronnen en aannames" subtitle="Controleer tarieven altijd bij je eigen contract." className="span-2">
+      <details className="sources-fold">
+        <summary>Bronnen ({SOURCES.length})</summary>
+        <div className="sources">
           <ul>
             {SOURCES.map(([what, who, url]) => (
               <li key={what}>
@@ -42,15 +48,23 @@ export function Sources() {
             ))}
           </ul>
         </div>
-        <div>
-          <h3 className="mini-title">Aannames</h3>
+      </details>
+      <details className="sources-fold">
+        <summary>Aannames ({ASSUMPTIONS.length + (zon ? 1 : 0)})</summary>
+        <div className="sources">
           <ul>
+            {zon && (
+              <li>
+                {zon.panelen} panelen van {zon.wp} Wp, {zon.orientation === 'oost-west' ? 'oost-west' : 'zuid'} onder {zon.angle}°: zo staat het in je instellingen. Het is een aanname
+                tot je de omvormeropbrengst invult; het model stemt de opwek daarna opnieuw af op je nota.
+              </li>
+            )}
             {ASSUMPTIONS.map((a) => (
               <li key={a}>{a}</li>
             ))}
           </ul>
         </div>
-      </div>
+      </details>
     </Card>
   );
 }

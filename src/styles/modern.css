@@ -1897,3 +1897,44 @@ nav.room-filter .chip {
     padding-left: 14px;
   }
 }
+
+/* Gegevens: grote afrekening, samenvatting van de afstemming, afwijkende cellen */
+.settle-result.big {
+  font-size: 30px;
+  letter-spacing: -0.02em;
+}
+
+.fit-summary {
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.fit-summary.warn {
+  background: color-mix(in srgb, var(--warn-ink, #b26a00) 12%, var(--surface-1));
+}
+
+.data-table td.off {
+  font-weight: 650;
+  background: color-mix(in srgb, var(--warn-ink, #b26a00) 12%, transparent);
+}
+
+.fit-target {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.sources-fold + .sources-fold {
+  margin-top: 4px;
+}
+
+.sources-fold summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 650;
+  font-size: 14px;
+}
