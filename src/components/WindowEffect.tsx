@@ -14,6 +14,11 @@ const dayKey = (ms: number) => new Date(ms).toLocaleDateString('sv-SE');
 
 interface Stored {
   room?: string;
+  /** eerste dag met nieuwe kozijnen, per ruimte (de ruimtes zijn niet op dezelfde dag gedaan) */
+  datums?: Record<string, string>;
+  /** ruimtes waar geen kozijnen zijn vervangen: die dienen als controle en krijgen geen voor-en-na-berekening */
+  controle?: string[];
+  /** eerdere versie: één datum voor alle ruimtes; geldt nog als een ruimte geen eigen datum heeft */
   datum?: string;
   /** datums (jjjj-mm-dd, begin van de Adax-dag) waarop de pelletkachel brandde */
   pellet?: string[];
@@ -72,7 +77,9 @@ export function WindowEffect() {
     return out.sort((a, b) => a.from - b.from);
   }, [room, weather, now, pellets]);
 
-  const split = stored.datum ? new Date(`${stored.datum}T00:00:00`).getTime() : null;
+  const isControl = room ? (stored.controle ?? []).includes(room.id) : false;
+  const datum = room && !isControl ? (stored.datums?.[room.id] ?? stored.datum) : undefined;
+  const split = datum ? new Date(`${datum}T00:00:00`).getTime() : null;
   const fx = useMemo(() => windowEffect(days, split !== null && Number.isFinite(split) ? split : null), [days, split]);
 
   const save = (patch: Partial<Stored>) => {
@@ -95,6 +102,12 @@ export function WindowEffect() {
     na: days.map((d) => (isAfter(d) ? d.kwh : 0)),
   };
   const need = Math.max(0, MIN_BEFORE - fx.nBefore);
+  // het model leert van de dagen ervoor; liggen de dagen erna buiten dat temperatuurbereik, dan is het resultaat een extrapolatie
+  const beforeDays = days.filter((d) => !isAfter(d));
+  const afterDays = days.filter((d) => isAfter(d));
+  const minBefore = beforeDays.length ? Math.min(...beforeDays.map((d) => d.temp)) : null;
+  const colder = minBefore === null ? 0 : afterDays.filter((d) => d.temp < minBefore - 0.5).length;
+  const extrapolates = afterDays.length > 0 && colder >= Math.max(1, Math.ceil(afterDays.length * 0.25));
   // aandeel van deze ruimte in alle gemeten Adax-radiatoren (andere verwarming wordt niet gemeten)
   const sum = (r: { uren: Array<[number, number]> }) => r.uren.reduce((a, [, w]) => a + w, 0);
   const share = rooms.length > 1 ? sum(room) / rooms.reduce((a, r) => a + sum(r), 0) : null;
@@ -113,24 +126,55 @@ export function WindowEffect() {
     >
       <div className="termijn-line">
         <label className="app-field">
-          <span className="k">Eerste dag met de nieuwe kozijnen</span>
-          <input type="date" value={stored.datum ?? ''} onChange={(e) => save({ datum: e.target.value })} />
+          <span className="k">Geen kozijnen vervangen in {room.naam}</span>
+          <input
+            type="checkbox"
+            checked={isControl}
+            onChange={(e) => {
+              const rest = (stored.controle ?? []).filter((id) => id !== room.id);
+              save({ controle: e.target.checked ? [...rest, room.id] : rest });
+            }}
+          />
         </label>
+        {!isControl && (
+        <label className="app-field">
+          <span className="k">Eerste dag met de nieuwe kozijnen in {room.naam}</span>
+          <input
+            type="date"
+            value={datum ?? ''}
+            onChange={(e) => save({ datums: { ...stored.datums, [room.id]: e.target.value } })}
+          />
+        </label>
+        )}
         <Rich as="span" className="hint">
-          {fx.nBefore} dagen gemeten vóór de vervanging.{' '}
-          {need > 0 ? `Nog minstens ${need} dagen nodig voor een betrouwbare vergelijking.` : 'Genoeg voor een betrouwbaar model.'}
+          {isControl
+            ? 'Deze ruimte dient als controle: het verbruik laat zien hoe het weer en je stookgedrag de radiatoren in dezelfde weken beïnvloeden.'
+            : `${fx.nBefore} dagen gemeten vóór de vervanging. `}
+          {isControl
+            ? ''
+            : need > 0
+              ? `Nog minstens ${need} dagen nodig voor een betrouwbare vergelijking.`
+              : `Het minimum van ${MIN_BEFORE} dagen is gehaald; of dat genoeg is, hangt ook af van het weer van die dagen.`}
         </Rich>
       </div>
 
       {error && <p className="error-line">{error}</p>}
 
+      {extrapolates && minBefore !== null && (
+        <p className="fit-summary warn">
+          {colder} van de {afterDays.length} dagen erna waren kouder dan de koudste dag ervoor ({minBefore.toFixed(1)} °C). Het model rekent dan buiten wat
+          het heeft geleerd, dus de besparing hieronder is niet betrouwbaar. De marge geeft alleen de spreiding binnen het geleerde bereik aan.
+        </p>
+      )}
       {fx.saving !== null && fx.savingPct !== null && fx.margin !== null ? (
         <div className="kpi-row">
           <div className="kpi">
-            <span className="kpi-label">Besparing door de kozijnen</span>
-            <span className="kpi-value good">{Math.round(fx.savingPct * 100)}%</span>
+            <span className="kpi-label">{fx.saving >= 0 ? 'Besparing door de kozijnen' : 'Verbruik ten opzichte van verwacht'}</span>
+            <span className={`kpi-value ${fx.saving >= 0 ? 'good' : ''}`}>
+              {fx.saving >= 0 ? `${Math.round(fx.savingPct * 100)}%` : `${Math.round(-fx.savingPct * 100)}% meer`}
+            </span>
             <Rich as="span" className="kpi-sub">
-              {fmt.kwh(fx.saving)} minder dan verwacht over {fx.nAfter} dagen (± {fmt.kwh(fx.margin)}).
+              {fmt.kwh(Math.abs(fx.saving))} {fx.saving >= 0 ? 'minder' : 'meer'} dan verwacht over {fx.nAfter} dagen (± {fmt.kwh(fx.margin)}).
             </Rich>
           </div>
           <div className="kpi">
@@ -144,9 +188,9 @@ export function WindowEffect() {
             <Rich as="span" className="kpi-sub">jouw aanname voor je plannen was 40 tot 50%.</Rich>
           </div>
         </div>
-      ) : (
+      ) : isControl ? null : (
         <Rich as="p" className="hint">
-          {stored.datum
+          {datum
             ? fx.nAfter === 0
               ? 'Er zijn nog geen volle dagen na de vervanging. Kom over een paar dagen terug.'
               : 'Het model heeft nog te weinig dagen van vóór de vervanging.'
@@ -154,10 +198,10 @@ export function WindowEffect() {
         </Rich>
       )}
 
-      {share !== null && (
+      {share !== null && !isControl && (
         <Rich as="p" className="hint">
           {room.naam} is {Math.round(share * 100)}% van het gemeten Adax-verbruik.
-          {fx.savingPct !== null
+          {fx.savingPct !== null && fx.savingPct > 0
             ? ` Rekent de besparing door naar alle gemeten radiatoren, dan is dat ongeveer ${Math.round(share * fx.savingPct * 100)}% minder verwarming (jouw aanname voor het hele huis: 40 tot 50%), mits de ruimtes zonder Adax-meting niet veel stoken.`
             : ' Zodra de besparing bekend is, reken ik die hiermee door naar het hele huis.'}
         </Rich>

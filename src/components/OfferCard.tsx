@@ -42,7 +42,7 @@ export function OfferCard({ offer, rows }: Props) {
   return (
     <Card
       title={`Jouw aanbod van ${offer.leverancier}`}
-      subtitle={`Opgeslagen op ${new Date(offer.datum).toLocaleDateString('nl-NL')}, naast wat het model voor hetzelfde contract rekent.`}
+      subtitle={`Opgeslagen op ${new Date(offer.datum).toLocaleDateString('nl-NL')}. Het aanbod rekent met het verbruik dat je opgaf (${fmt.int(offer.afnameKwh)} kWh afname); het model met je realistische jaargegevens.`}
       className="span-2"
     >
       <div className="lev-offer">
@@ -52,7 +52,7 @@ export function OfferCard({ offer, rows }: Props) {
           <small>per jaar, {fmt.eur(offer.perMaand)} per maand{offer.perMaandSlim ? `, ${fmt.eur(offer.perMaandSlim)} met slim verbruik` : ''}</small>
         </div>
         <div className="lev-offer-num">
-          <span>Model</span>
+          <span>Model (realistisch)</span>
           <strong>{fmt.eurTerug(mine.total)}</strong>
           <small>per jaar, {verdict}</small>
         </div>
