@@ -1,8 +1,9 @@
 import { KEUZE, priceLabel } from '../model/defaults';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { SupplierData, SupplierRow } from '../model/suppliers';
 import { Card } from './Card';
 import { Segmented } from './controls';
+import { run } from '../model/costs';
 import { fmt } from './charts/scale';
 import { MonthlyBill } from './MonthlyBill';
 import { OfferCard } from './OfferCard';
@@ -25,10 +26,28 @@ interface Props {
 
 type Filter = 'alles' | 'vast' | 'dynamisch';
 
+/** zoveel staan er standaard in de lijst: de beste vaste en de beste dynamische contracten, plus jouw huidige en gekozen contract */
+const TOP_VAST = 5;
+const TOP_DYN = 4;
+const STALE_DAYS = 30;
+const MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+
+/** "1 november 2026" naar een datum; null als het formaat afwijkt */
+function parseNl(text: string): Date | null {
+  const m = /^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/i.exec(text.trim());
+  const mi = m ? MAANDEN.indexOf(m[2].toLowerCase()) : -1;
+  return m && mi >= 0 ? new Date(Number(m[3]), mi, Number(m[1])) : null;
+}
+
+/** hoeveel keer de beursprijzen van het gegevensjaar het gekozen dynamische contract nog goedkoper blijft dan het beste vaste */
+const TEST_FACTORS = [1.5, 2, 3, 4];
+
 export function SuppliersTab({ data, nowRows, planRows, plansActive, current, priceYear, year, termijnbedrag }: Props) {
   const [household, setHousehold] = useState<'nu' | 'plannen'>(plansActive ? 'plannen' : 'nu');
   const [filter, setFilter] = useState<Filter>('alles');
   const [open, setOpen] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [now] = useState(() => Date.now());
   const [offers, setOffers] = useState<Aanbieding[]>([]);
   useEffect(() => {
     api
@@ -43,6 +62,32 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
   const bestDyn = all.find((r) => r.contract.type === 'dynamisch');
   const mine = all.find((r) => r.contract.leverancier === current && r.contract.type === 'vast');
   const max = Math.max(...rows.map((r) => r.total), 1);
+  const chosen = all.find((r) => r.contract.leverancier === KEUZE.leverancier && r.contract.type === 'dynamisch');
+  const isKeep = (r: SupplierRow) => (r.contract.leverancier === current && r.contract.type === 'vast') || r === chosen;
+  const seen = { vast: 0, dynamisch: 0 };
+  const shown = rows
+    .map((r, rank) => {
+      const n = ++seen[r.contract.type];
+      return { r, rank, show: showAll || isKeep(r) || n <= (r.contract.type === 'vast' ? TOP_VAST : TOP_DYN) };
+    })
+    .filter((x) => x.show);
+  const hidden = rows.length - shown.length;
+
+  // hoe ver kunnen de beursprijzen stijgen voordat het beste vaste contract goedkoper wordt?
+  const robust = useMemo(() => {
+    if (!chosen || !bestVast) return null;
+    let ok = 0;
+    for (const f of TEST_FACTORS) {
+      const own = run({ ...chosen.scenario, contract: { ...chosen.scenario.contract, prijsSchaal: f } }, year).total;
+      if (own < bestVast.total) ok = f;
+      else break;
+    }
+    return ok;
+  }, [chosen, bestVast, year]);
+
+  const updated = parseNl(data.bijgewerkt);
+  const ageDays = updated ? Math.floor((now - updated.getTime()) / 86_400_000) : 0;
+  const stale = ageDays > STALE_DAYS;
 
   return (
     <>
@@ -63,7 +108,7 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
         </div>
         <div className="kpi">
           <span className="kpi-label">Blijven bij {current} (vast)</span>
-          <span className="kpi-value">{mine ? `${fmt.eur(mine.total)} per jaar` : '-'}</span>
+          <span className="kpi-value">{mine ? `${fmt.eurTerug(mine.total)} per jaar` : '-'}</span>
           <Rich as="span" className="kpi-sub">{mine && best ? `${fmt.eur(mine.total - best.total)} per jaar duurder dan de goedkoopste optie.` : ''}</Rich>
         </div>
       </section>
@@ -94,11 +139,31 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
           </div>
         }
       >
+        {chosen && bestVast && (
+          <p className="advice tone-good">
+            Je keuze, {chosen.contract.leverancier} ({chosen.contract.type}), staat op {fmt.eur(chosen.total)} per jaar:{' '}
+            {chosen.total < bestVast.total ? `${fmt.eur(bestVast.total - chosen.total)} onder` : `${fmt.eur(chosen.total - bestVast.total)} boven`} het beste vaste
+            contract ({bestVast.contract.leverancier}).{' '}
+            {robust === null
+              ? ''
+              : robust === 0
+                ? `Bij hogere beursprijzen dan ${priceLabel(priceYear)} wordt vast goedkoper.`
+                : robust === TEST_FACTORS[TEST_FACTORS.length - 1]
+                  ? `Zelfs bij beursprijzen van ${robust}× die van ${priceLabel(priceYear)} blijft dit goedkoper.`
+                  : `Het blijft goedkoper bij beursprijzen van ${robust}× die van ${priceLabel(priceYear)}; bij ${TEST_FACTORS[TEST_FACTORS.indexOf(robust) + 1]}× wint het beste vaste contract.`}
+          </p>
+        )}
+        {stale && (
+          <p className="hint">
+            <span className="pill pill-warn">Gegevens van {data.bijgewerkt}</span> De leveranciersprijzen zijn {ageDays} dagen oud. Controleer ze voor je
+            tekent.
+          </p>
+        )}
         {household === 'plannen' && !plansActive && (
           <Rich as="p" className="hint">Er staan nog geen plannen aan. Zet ze aan op het Overzicht om het effect te zien.</Rich>
         )}
         <div className="supplier-list" role="list">
-          {rows.map((r, i) => {
+          {shown.map(({ r, rank: i }) => {
             const id = r.contract.id;
             const isMine = r.contract.leverancier === current && r.contract.type === 'vast';
             const isChosen = r.contract.leverancier === KEUZE.leverancier && r.contract.type === 'dynamisch';
@@ -155,9 +220,14 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
             );
           })}
         </div>
+        {(hidden > 0 || showAll) && rows.length > TOP_VAST + TOP_DYN && (
+          <button type="button" className="ghost-btn" onClick={() => setShowAll(!showAll)}>
+            {showAll ? 'Toon minder' : `Toon alle ${rows.length} (nog ${hidden})`}
+          </button>
+        )}
         <Rich as="p" className="hint">
           Aannames: het kale stroomtarief van vaste contracten blijft in 2027 gelijk aan het aanbod van nu; energiebelasting 2027
-          volgens het Belastingplan (voorstel). Dynamisch rekent met de beursprijzen van {priceLabel(priceYear)}. Vaste leveringskosten die een
+          volgens het Belastingplan (voorstel). Dynamisch rekent met de beursprijzen van {priceLabel(priceYear)}, dus een schatting en geen voorspelling. Vaste leveringskosten die een
           leverancier niet publiceert, staan op {fmt.eur2(data.vasteKostenAanname)} per maand (aanname). Welkomstkortingen tellen niet
           mee. Bijgewerkt: {data.bijgewerkt}.
         </Rich>

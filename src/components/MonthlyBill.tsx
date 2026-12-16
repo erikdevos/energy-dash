@@ -83,12 +83,12 @@ export function MonthlyBill({ rows, year, current, termijnbedrag }: Props) {
           <Rich as="span" className="kpi-sub">in {FULL[peakMonth]}. Winter (nov t/m mrt) samen {fmt.eur(winter)}.</Rich>
         </div>
         <div className="kpi">
-          <span className="kpi-label">Eerlijk termijnbedrag</span>
+          <span className="kpi-label">Gemiddeld termijnbedrag</span>
           <span className="kpi-value">{fmt.eur(Math.max(0, total / 12))}</span>
           <Rich as="span" className="kpi-sub">per maand, een twaalfde van {fmt.eur(total)} per jaar.</Rich>
         </div>
         <div className="kpi">
-          <span className="kpi-label">Nooit achterlopen</span>
+          <span className="kpi-label">Nooit achter (aanbevolen)</span>
           <span className="kpi-value">{fmt.eur(Math.max(0, noArrears))}</span>
           <Rich as="span" className="kpi-sub">per maand: dan sta je nooit in het rood, maar krijg je aan het eind veel terug.</Rich>
         </div>

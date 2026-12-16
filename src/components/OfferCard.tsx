@@ -30,6 +30,9 @@ export function OfferCard({ offer, rows, year }: Props) {
     : [];
 
   if (!mine) return null;
+  // verschil op de afgeronde bedragen, zodat het klopt met wat ernaast staat
+  const gap = Math.round(mine.total) - Math.round(offer.jaarkosten);
+  const verdict = gap === 0 ? 'gelijk aan het aanbod' : `${fmt.eur(Math.abs(gap))} ${gap < 0 ? 'lager' : 'hoger'} dan het aanbod`;
   const r = offer.regels;
   // gemiddelde prijzen per kWh in het aanbod, zonder energiebelasting
   const offerBuy = (r.verbruik + r.inkoopvergoeding) / offer.afnameKwh;
@@ -53,8 +56,8 @@ export function OfferCard({ offer, rows, year }: Props) {
         </div>
         <div className="kpi">
           <span className="kpi-label">Model</span>
-          <span className="kpi-value">{fmt.eur(mine.total)}</span>
-          <Rich as="span" className="kpi-sub">per jaar voor hetzelfde contract, {fmt.eur(mine.total - offer.jaarkosten)} meer dan het aanbod.</Rich>
+          <span className="kpi-value">{fmt.eurTerug(mine.total)}</span>
+          <Rich as="span" className="kpi-sub">per jaar voor hetzelfde contract, {verdict}.</Rich>
         </div>
         <div className="kpi">
           <span className="kpi-label">Waar het verschil zit</span>
@@ -101,7 +104,7 @@ export function OfferCard({ offer, rows, year }: Props) {
                 <strong>Prijsniveau {s.f.toLocaleString('nl-NL')}×</strong>
               </span>
               <span className="supplier-total">
-                <strong>{fmt.eur(s.own)}</strong>
+                <strong>{fmt.eurTerug(s.own)}</strong>
                 <Rich as="span" className="supplier-sub">
                   {s.fixed !== null ? `beste vast ${fmt.eur(s.fixed)}${s.own < s.fixed ? ' (dynamisch goedkoper)' : ' (vast goedkoper)'}` : ''}
                 </Rich>
