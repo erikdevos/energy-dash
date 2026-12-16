@@ -15,6 +15,16 @@ import { Rich } from './Rich';
 const OLD_KEY = 'energy-dash:apparaten:v1';
 const HOURS = Array.from({ length: 24 }, (_, h) => String(h));
 
+/** snelkeuzes bovenaan: onderdeel van de pagina en het anker waarnaar gesprongen wordt */
+const JUMPS: Array<[string, string]> = [
+  ['apparatenlijst', 'Apparaten'],
+  ['dagprofiel', 'Dagprofiel'],
+  ['fases', 'Fases'],
+  ['dagbalans', 'Dagbalans'],
+  ['radiatoren', 'Radiatoren'],
+  ['kozijnen', 'Kozijnen'],
+];
+
 const ZEKER = { goed: 'redelijk zeker', redelijk: 'schatting', ruw: 'ruwe gok' } as const;
 
 interface Props {
@@ -103,6 +113,11 @@ export function AppliancesTab({ modelKwh, pricePerKwh, boilerMonthly, kwp }: Pro
   const nightBase = Math.min(...HOURS.map((_, i) => dayTotal(i)));
 
   const gap = modelKwh - prof.total;
+  // verkorte naam zonder type of model; bij twee gelijke verkorte namen in één lijst de volledige naam
+  const shortName = (a: Appliance, group: Appliance[]) => {
+    const short = a.naam.split(' (')[0];
+    return group.filter((x) => x.naam.split(' (')[0] === short).length > 1 ? a.naam : short;
+  };
   const top3 = ranked.slice(0, 3);
 
   if (!items) return saveError ? <p className="error-line span-2">{saveError}</p> : null;
@@ -130,8 +145,8 @@ export function AppliancesTab({ modelKwh, pricePerKwh, boilerMonthly, kwp }: Pro
           <span className="kpi-value">{fmt.kwh(modelKwh)}</span>
           <Rich as="span" className="kpi-sub">
             {gap > 0
-              ? `${fmt.kwh(gap)} meer dan de apparaten verklaren. Dat is ruimte voor sluipverbruik of onderschatte vermogens.`
-              : `${fmt.kwh(-gap)} minder dan de apparaten opleveren. Of de apparaatschattingen zijn te hoog, of het model stopt te veel in verwarming en boiler.`}
+              ? `Het model heeft ${fmt.kwh(gap)} meer dan de apparaten verklaren. Dat is ruimte voor sluipverbruik of onderschatte vermogens.`
+              : `De apparaten tellen op tot ${fmt.kwh(-gap)} meer dan het model voor huishouden en was. Of de apparaatschattingen zijn te hoog, of het model stopt te veel in verwarming en boiler. Controleer het met de dagbalans.`}
           </Rich>
         </div>
         )}
@@ -140,7 +155,7 @@ export function AppliancesTab({ modelKwh, pricePerKwh, boilerMonthly, kwp }: Pro
           <ul className="top-list">
             {top3.map((a) => (
               <li key={a.id}>
-                <span className="top-name">{a.naam.split(' (')[0]}</span>
+                <span className="top-name">{shortName(a, top3)}</span>
                 <span className="top-kwh">{fmt.kwh(yearlyKwh(a))}</span>
               </li>
             ))}
@@ -149,11 +164,13 @@ export function AppliancesTab({ modelKwh, pricePerKwh, boilerMonthly, kwp }: Pro
         </div>
       </section>
 
-      <DayBalance apparaten={list} boilerMonthly={boilerMonthly} kwp={kwp} />
-
-      <AdaxCard />
-
-      <WindowEffect />
+      <nav className="room-filter span-2" aria-label="Spring naar een onderdeel">
+        {JUMPS.map(([id, label]) => (
+          <button key={id} type="button" className="chip" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+            {label}
+          </button>
+        ))}
+      </nav>
 
       <div className="room-filter span-2" role="group" aria-label="Kies een kamer">
         <button type="button" className={`chip ${room === 'alles' ? 'on' : ''}`} aria-pressed={room === 'alles'} onClick={() => setRoom('alles')}>
@@ -167,75 +184,7 @@ export function AppliancesTab({ modelKwh, pricePerKwh, boilerMonthly, kwp }: Pro
       </div>
 
       <Card
-        title={room === 'alles' ? 'Een gemiddelde dag, uur voor uur' : `Een gemiddelde dag in: ${room}`}
-        subtitle={`Zo verdeelt het apparatenprofiel zich over de dag. Piek rond ${peakHour}:00 uur, de laagste uren zitten rond ${fmt.kwh(nightBase)} per uur (altijd aan).`}
-        className="span-2"
-        actions={
-          <Segmented
-            value={season}
-            options={[
-              { value: 'winter', label: 'Winter' },
-              { value: 'zomer', label: 'Zomer' },
-            ]}
-            onChange={setSeason}
-          />
-        }
-      >
-        <StackedColumns
-          ariaLabel="Gestapelde kolommen: stroomverbruik van apparaten per uur van een gemiddelde dag, per categorie"
-          categories={HOURS}
-          categoryTitles={HOURS.map((h) => `${h}:00 tot ${Number(h) + 1}:00`)}
-          up={cats.map((c) => ({ key: c, label: CATEGORIES[c].label, color: CATEGORIES[c].color }))}
-          down={[]}
-          values={day}
-          height={260}
-          tickEvery={3}
-          format={(v) => `${(v * 1000).toFixed(0)} Wh`}
-          extraRows={(i) => [{ label: 'Totaal', value: `${(dayTotal(i) * 1000).toFixed(0)} Wh`, strong: true }]}
-        />
-        <Rich as="p" className="hint">
-          Verwarming en boiler staan er niet bij: die hebben hun eigen model. De vorm per apparaat is een aanname over wanneer het draait
-          (avond, rond maaltijden, de hele dag). De Chargee-meter laat straks zien waar dit patroon afwijkt van de werkelijkheid.
-        </Rich>
-      </Card>
-
-      <Card
-        title="Per fase van de meter"
-        subtitle="Je aansluiting heeft drie fases (L1, L2, L3), elk met een eigen stroomgroep. Hier zie je welke apparaten op welke fase hangen."
-        className="span-2"
-      >
-        <div className="phase-grid">
-          {([...FASEN, undefined] as Array<Fase | undefined>).map((f) => {
-            const items = list.filter((a) => (f ? a.fase?.includes(f) : !a.fase?.length));
-            // een apparaat over meerdere fases telt voor een gelijk deel mee op elke fase (aanname)
-            const kwh = items.reduce((sum, a) => sum + yearlyKwh(a) / (a.fase?.length || 1), 0);
-            const top = [...items].sort((x, y) => yearlyKwh(y) - yearlyKwh(x)).slice(0, 4);
-            return (
-              <div key={f ?? 'onbekend'} className="phase-box">
-                <span className="kpi-label">{f ?? 'Nog niet bekend'}</span>
-                <span className="phase-count">{items.length} {items.length === 1 ? 'apparaat' : 'apparaten'}</span>
-                <Rich as="span" className="kpi-sub">{fmt.kwh(kwh)} per jaar in deze lijst</Rich>
-                {top.length > 0 && (
-                  <ul className="top-list">
-                    {top.map((a) => (
-                      <li key={a.id}>
-                        <span className="top-name">{a.naam.split(' (')[0]}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        <Rich as="p" className="hint">
-          De fases komen uit metingen van de meter: wat aan of uit ging en op welke fase het vermogen veranderde. Niet in deze lijst staan de
-          boiler en de verwarming, die hebben hun eigen model. Open een apparaat en vink de fase aan als je die weet; een zwaar apparaat zoals een inductieplaat kan over meerdere fases verdeeld zijn en telt dan evenredig mee. Je kunt het ook invullen
-          op basis van de groepenkast.
-        </Rich>
-      </Card>
-
-      <Card
+        id="apparatenlijst"
         title={room === 'alles' ? 'Wat kost elk apparaat' : `Apparaten in: ${room}`}
         subtitle="Naar schatting per jaar. Klik een regel en pas vermogen of uren aan; de rest van het profiel rekent mee."
         className="span-2"
@@ -379,6 +328,83 @@ export function AppliancesTab({ modelKwh, pricePerKwh, boilerMonthly, kwp }: Pro
           handdoekradiator, droger en diepvries geeft de grootste winst in nauwkeurigheid. Wijzigingen worden opgeslagen in data/apparaten.json (alleen op deze computer, niet in git).
         </Rich>
       </Card>
+      <Card
+        id="dagprofiel"
+        title={room === 'alles' ? 'Een gemiddelde dag, uur voor uur' : `Een gemiddelde dag in: ${room}`}
+        subtitle={`Zo verdeelt het apparatenprofiel zich over de dag. Piek rond ${peakHour}:00 uur, de laagste uren zitten rond ${fmt.kwh(nightBase)} per uur (altijd aan).`}
+        className="span-2"
+        actions={
+          <Segmented
+            value={season}
+            options={[
+              { value: 'winter', label: 'Winter' },
+              { value: 'zomer', label: 'Zomer' },
+            ]}
+            onChange={setSeason}
+          />
+        }
+      >
+        <StackedColumns
+          ariaLabel="Gestapelde kolommen: stroomverbruik van apparaten per uur van een gemiddelde dag, per categorie"
+          categories={HOURS}
+          categoryTitles={HOURS.map((h) => `${h}:00 tot ${Number(h) + 1}:00`)}
+          up={cats.map((c) => ({ key: c, label: CATEGORIES[c].label, color: CATEGORIES[c].color }))}
+          down={[]}
+          values={day}
+          height={260}
+          tickEvery={3}
+          format={(v) => `${(v * 1000).toFixed(0)} Wh`}
+          extraRows={(i) => [{ label: 'Totaal', value: `${(dayTotal(i) * 1000).toFixed(0)} Wh`, strong: true }]}
+        />
+        <Rich as="p" className="hint">
+          Verwarming en boiler staan er niet bij: die hebben hun eigen model. De vorm per apparaat is een aanname over wanneer het draait
+          (avond, rond maaltijden, de hele dag). De Chargee-meter legt het verbruik nu per minuut vast; een vergelijking met dit profiel is nog niet gemaakt.
+        </Rich>
+      </Card>
+
+      <Card
+        id="fases"
+        title="Per fase van de meter"
+        subtitle="Je aansluiting heeft drie fases (L1, L2, L3), elk met een eigen stroomgroep. Hier zie je welke apparaten op welke fase hangen."
+        className="span-2"
+      >
+        <div className="phase-grid">
+          {([...FASEN, undefined] as Array<Fase | undefined>).map((f) => {
+            const items = list.filter((a) => (f ? a.fase?.includes(f) : !a.fase?.length));
+            // een apparaat over meerdere fases telt voor een gelijk deel mee op elke fase (aanname)
+            const kwh = items.reduce((sum, a) => sum + yearlyKwh(a) / (a.fase?.length || 1), 0);
+            const top = [...items].sort((x, y) => yearlyKwh(y) - yearlyKwh(x)).slice(0, 4);
+            return (
+              <div key={f ?? 'onbekend'} className="phase-box">
+                <span className="kpi-label">{f ?? 'Nog niet bekend'}</span>
+                <span className="phase-count">{items.length} {items.length === 1 ? 'apparaat' : 'apparaten'}</span>
+                <Rich as="span" className="kpi-sub">{fmt.kwh(kwh)} per jaar in deze lijst</Rich>
+                {top.length > 0 && (
+                  <ul className="top-list">
+                    {top.map((a) => (
+                      <li key={a.id}>
+                        <span className="top-name">{shortName(a, top)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <Rich as="p" className="hint">
+          {list.filter((a) => !a.fase?.length).length} van de {list.length} apparaten hebben nog geen fase. De meter legt het vermogen per fase per minuut vast, dus dat valt later in te vullen. De fases die er staan komen uit metingen van de meter: wat aan of uit ging en op welke fase het vermogen veranderde. Niet in deze lijst staan de
+          boiler en de verwarming, die hebben hun eigen model. Open een apparaat en vink de fase aan als je die weet; een zwaar apparaat zoals een inductieplaat kan over meerdere fases verdeeld zijn en telt dan evenredig mee. Je kunt het ook invullen
+          op basis van de groepenkast.
+        </Rich>
+      </Card>
+
+      <DayBalance apparaten={list} boilerMonthly={boilerMonthly} kwp={kwp} />
+
+      <AdaxCard />
+
+      <WindowEffect />
+
     </>
   );
 }

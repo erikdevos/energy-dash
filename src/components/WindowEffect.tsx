@@ -101,6 +101,7 @@ export function WindowEffect() {
 
   return (
     <Card
+      id="kozijnen"
       title="Nieuwe kozijnen: voor en na"
       subtitle={`Verbruik van de radiator in ${room.naam}, gecorrigeerd voor temperatuur en zon van die dagen.`}
       className="span-2"

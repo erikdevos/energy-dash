@@ -8,12 +8,14 @@ interface Props {
   table?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** anker voor snelkeuzes op de pagina */
+  id?: string;
 }
 
-export function Card({ title, subtitle, actions, table, children, className }: Props) {
+export function Card({ title, subtitle, actions, table, children, className, id }: Props) {
   const [showTable, setShowTable] = useState(false);
   return (
-    <section className={`card ${className ?? ''}`}>
+    <section id={id} className={`card ${className ?? ''}`}>
       <header className="card-head">
         <div>
           <h2>{title}</h2>

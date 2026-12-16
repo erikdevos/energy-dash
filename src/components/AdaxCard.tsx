@@ -69,7 +69,7 @@ export function AdaxCard() {
 
   if (!data.configured) {
     return (
-      <Card title="Gemeten verbruik van je Adax-radiatoren" className="span-2" subtitle="Nog niet gekoppeld.">
+      <Card id="radiatoren" title="Gemeten verbruik van je Adax-radiatoren" className="span-2" subtitle="Nog niet gekoppeld.">
         <Rich as="p" className="hint">
           Maak in de Adax-app (Account, Remote user client API) een credential en zet client-ID en wachtwoord in je lokale .env als
           ADAX_CLIENT_ID en ADAX_CLIENT_SECRET. Herstart daarna het dashboard. Je radiatoren verschijnen hier met hun echte verbruik per dag.
@@ -80,7 +80,7 @@ export function AdaxCard() {
 
   if (!stats) {
     return (
-      <Card title="Gemeten verbruik van je Adax-radiatoren" className="span-2" subtitle="Gekoppeld, nog geen gegevens.">
+      <Card id="radiatoren" title="Gemeten verbruik van je Adax-radiatoren" className="span-2" subtitle="Gekoppeld, nog geen gegevens.">
         <Rich as="p" className="hint">{data.error ?? 'De eerste synchronisatie loopt. Ververs de pagina over een minuut.'}</Rich>
       </Card>
     );
@@ -89,6 +89,7 @@ export function AdaxCard() {
   const values = Object.fromEntries(stats.perRoom.map((r) => [r.key, r.values]));
   return (
     <Card
+      id="radiatoren"
       title="Gemeten verbruik van je Adax-radiatoren"
       subtitle={`Echte meetwaarden per dag uit de Adax-cloud. Over ${stats.days} volle dagen samen ${fmt.kwh(stats.perDayTotal)} per dag.`}
       className="span-2"

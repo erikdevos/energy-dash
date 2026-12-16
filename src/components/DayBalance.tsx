@@ -73,7 +73,7 @@ export function DayBalance({ apparaten, boilerMonthly, kwp }: Props) {
   if (error && !dagen) return null;
   if (!dagen || !shown.length) {
     return dagen && !dagen.length ? (
-      <Card title="Dagbalans: wat is verklaard?" className="span-2">
+      <Card id="dagbalans" title="Dagbalans: wat is verklaard?" className="span-2">
         <Rich as="p" className="hint">Er zijn nog geen dagwaarden. Importeer de dagtabel van Greenchoice met `npm run import-dagen` (zie het begin van scripts/import-dagen.ts).</Rich>
       </Card>
     ) : null;
@@ -101,6 +101,7 @@ export function DayBalance({ apparaten, boilerMonthly, kwp }: Props) {
 
   return (
     <Card
+      id="dagbalans"
       title="Dagbalans: wat is verklaard?"
       subtitle="Per dag het totale verbruik van het huis (meter plus zonne-opwek) met daaronder wat we kennen. De grijze rest is onverklaard."
       className="span-2"
@@ -128,9 +129,11 @@ export function DayBalance({ apparaten, boilerMonthly, kwp }: Props) {
           <Rich as="span" className="kpi-sub">per dag{withAdax.length ? ` (over ${withAdax.length} dagen met Adax-meting)` : ''}.</Rich>
         </div>
         <div className="kpi">
-          <span className="kpi-label">Onverklaard</span>
-          <span className="kpi-value">{fmt.kwh(restAvg)}</span>
-          <Rich as="span" className="kpi-sub">per dag gemiddeld; kan negatief zijn als de schattingen te hoog zijn.</Rich>
+          <span className="kpi-label">{restAvg < 0 ? 'Meer verklaard dan verbruikt' : 'Onverklaard'}</span>
+          <span className="kpi-value">{fmt.kwh(Math.abs(restAvg))}</span>
+          <Rich as="span" className="kpi-sub">
+            {restAvg < 0 ? 'per dag gemiddeld: de schattingen zijn samen te hoog.' : 'per dag gemiddeld, verbruik dat nog geen naam heeft.'}
+          </Rich>
         </div>
       </div>
 
