@@ -1536,3 +1536,364 @@ input[type='radio'] {
   letter-spacing: 0.02em;
   color: var(--text-secondary);
 }
+
+/* snelkeuzes en anker-kaarten op de Apparaten-pagina */
+nav.room-filter .chip {
+  cursor: pointer;
+}
+
+.card[id] {
+  scroll-margin-top: 16px;
+}
+
+/* ---------- Leveranciers: keuzekaart, twee kolommen, aanbod ---------- */
+
+.lev-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 24px 40px;
+  padding: 28px 32px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--surface-1)) 0%, var(--surface-1) 75%);
+}
+
+.lev-eyebrow {
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+
+.lev-hero-name {
+  margin: 4px 0 6px;
+  font-size: 44px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  color: var(--good-ink);
+}
+
+.lev-hero-price {
+  margin: 0 0 14px;
+  font-size: 16px;
+  color: var(--text-secondary);
+}
+
+.lev-hero-price strong {
+  font-size: 24px;
+  color: var(--text-primary);
+}
+
+.lev-verdict {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.lev-compare {
+  display: grid;
+  align-content: center;
+  gap: 14px;
+}
+
+.lev-compare-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.9fr) minmax(0, 2fr) 84px;
+  align-items: center;
+  gap: 14px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.lev-compare-row strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.lev-track {
+  display: block;
+  height: 14px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  overflow: hidden;
+}
+
+.lev-bar {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.lev-bar.vast {
+  background: var(--series-1);
+}
+
+.lev-bar.dynamisch {
+  background: var(--series-2);
+}
+
+.lev-sens {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.lev-sens-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+
+.lev-sens ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lev-sens li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.lev-sens li strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.lev-sens li.wins {
+  background: color-mix(in srgb, var(--good-ink) 12%, var(--surface-1));
+}
+
+.lev-sens li.wins small {
+  color: var(--good-ink);
+}
+
+.lev-sens li.loses small {
+  color: var(--text-muted);
+}
+
+.lev-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+  margin-bottom: 14px;
+}
+
+.lev-col-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 12px 8px;
+}
+
+.lev-col-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.lev-col-head span {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.lev-item {
+  border-radius: 14px;
+}
+
+.lev-item.chosen {
+  background: var(--accent-wash);
+}
+
+.lev-item.mine {
+  background: var(--surface-2);
+}
+
+.lev-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-areas:
+    'rank name price'
+    '. track track';
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 14px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lev-row:hover {
+  background: var(--surface-2);
+}
+
+.lev-row:focus-visible {
+  box-shadow: var(--ring);
+}
+
+.lev-rank {
+  grid-area: rank;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+
+.lev-name {
+  grid-area: name;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.lev-name em {
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+
+.lev-price {
+  grid-area: price;
+  display: grid;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lev-price strong {
+  font-size: 15px;
+}
+
+.lev-price small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.lev-row .lev-track {
+  grid-area: track;
+  height: 10px;
+}
+
+.lev-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 20px;
+  padding: 4px 14px 14px 48px;
+  font-size: 13px;
+}
+
+.lev-detail > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lev-detail span {
+  color: var(--text-secondary);
+}
+
+.lev-detail .hint {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+}
+
+.lev-notes {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.lev-notes summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+
+.lev-stale {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.lev-offer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.lev-offer-num {
+  display: grid;
+  gap: 4px;
+  padding: 18px 22px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.lev-offer-num span {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+
+.lev-offer-num strong {
+  font-size: 34px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+
+.lev-offer-num small {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.lev-diff th:not(:first-child),
+.lev-diff td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .lev-hero,
+  .lev-cols,
+  .lev-offer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lev-hero {
+    padding: 22px;
+  }
+  .lev-hero-name {
+    font-size: 36px;
+  }
+  .lev-compare-row {
+    grid-template-columns: minmax(0, 1fr) 78px;
+  }
+  .lev-compare-row .lev-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .lev-detail {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: 14px;
+  }
+}

@@ -120,9 +120,8 @@ export function MonthlyBill({ rows, year, current, termijnbedrag }: Props) {
         ]}
       />
       <Rich as="p" className="hint">
-        Dit zijn de kosten volgens het model, gebaseerd op beursprijzen van {priceLabel(year.priceYear)} en jouw verbruiksprofiel. Vaste kosten,
-        netbeheer en de vermindering energiebelasting zijn gelijk over de maanden verdeeld. Een leverancier rekent zelf met een
-        voorschot en past dat meestal na een paar maanden aan op je werkelijke verbruik.
+        Volgens het model, op beursprijzen van {priceLabel(year.priceYear)}; vaste kosten en netbeheer zijn gelijk over de maanden verdeeld. Een leverancier past
+        het voorschot meestal na een paar maanden aan.
       </Rich>
     </Card>
   );
