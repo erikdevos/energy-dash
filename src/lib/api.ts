@@ -56,6 +56,7 @@ const realApi = {
   maanden: () => get<MaandData>('/api/maanden'),
   leveranciers: () => get<import('../model/suppliers').SupplierData>('/api/leveranciers'),
   weatherHourly: (from: number) => get<HourlyWeather>(`/api/weather?from=${from}`),
+  meterDagen: () => get<MeterDagen>('/api/meterstanden'),
   dagen: () => get<{ dagen: DagMeting[] }>('/api/dagen'),
   aanbiedingen: () => get<{ aanbiedingen: Aanbieding[] }>('/api/aanbiedingen'),
   apparaten: () => get<ApparatenData>('/api/apparaten'),
@@ -242,6 +243,13 @@ export interface AdaxData {
 }
 
 /** Uurweer: temperatuur (°C) en zonnestraling (W/m²). */
+/** Verbruik per dag volgens de meterstanden van de leverancier (kWh, op hele kWh afgerond). */
+export interface MeterDagen {
+  from: string;
+  through: string;
+  days: Array<{ d: string; afnameNormaal: number; afnameDal: number; terugNormaal: number; terugDal: number }>;
+}
+
 export interface HourlyWeather {
   t: number[];
   tempC: number[];

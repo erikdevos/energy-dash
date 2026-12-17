@@ -27,6 +27,7 @@ import { ControlsPanel } from './components/ControlsPanel';
 import { ConsumptionChart } from './components/ConsumptionChart';
 import { CostBreakdown } from './components/CostBreakdown';
 import { DayView } from './components/DayView';
+import { WeatherCheck } from './components/WeatherCheck';
 import { JaarnotasPanel } from './components/JaarnotasPanel';
 import { LivePanel } from './components/LivePanel';
 import { MonthlyChart, type MeasuredYear } from './components/MonthlyChart';
@@ -631,6 +632,7 @@ export default function App() {
               <div className="span-2">
                 <MonthlyChart outcome={outcome} measured={measured} defaultYear={target?.monthly?.year} />
               </div>
+              <WeatherCheck />
               <DayView outcome={outcome} scenario={deferred ?? scenario} priceYear={data.priceYear} day={day} onDay={setDay} />
             </>
           )}

@@ -9,6 +9,7 @@ import type {
   Jaarnota,
   JaarnotaSet,
   MaandData,
+  MeterDagen,
   PriceYear,
   SolarData,
   SolarDaysData,
@@ -144,6 +145,22 @@ function maanden(): MaandData {
     bron: SOURCE,
     maanden: months().map((m) => ({ maand: m.m, afname: Math.round(m.imp), teruglevering: Math.round(m.exp), ...(m.partial ? { deel: true } : {}) })),
   };
+}
+
+function meterDagen(): MeterDagen {
+  const days: MeterDagen['days'] = [];
+  const today = dayStart(Date.now());
+  for (let d = addDays(today, -420); d < today; d = addDays(d, 1)) {
+    const t = dayTotals(d);
+    days.push({
+      d: dayKey(d),
+      afnameNormaal: Math.round(t.imp - t.impD),
+      afnameDal: Math.round(t.impD),
+      terugNormaal: Math.round(t.exp - t.expD),
+      terugDal: Math.round(t.expD),
+    });
+  }
+  return { from: days[0]?.d ?? '', through: days.at(-1)?.d ?? '', days };
 }
 
 function dagen(): { dagen: DagMeting[] } {
@@ -402,6 +419,7 @@ export const demoApi: Api = {
     return tick<HourlyWeather>({ t, tempC, rad });
   },
   dagen: () => tick(dagen()),
+  meterDagen: () => tick(meterDagen()),
   aanbiedingen: () => tick(aanbiedingen()),
   apparaten: () => tick(readApparaten()),
   saveApparaten: (apparaten) => {
