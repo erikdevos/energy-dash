@@ -158,6 +158,8 @@ function meterDagen(): MeterDagen {
       afnameDal: Math.round(t.impD),
       terugNormaal: Math.round(t.exp - t.expD),
       terugDal: Math.round(t.expD),
+      pv: r1(t.pv),
+      verbruik: r1(t.pv + t.imp - t.exp),
     });
   }
   return { from: days[0]?.d ?? '', through: days.at(-1)?.d ?? '', days };

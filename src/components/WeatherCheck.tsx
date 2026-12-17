@@ -196,7 +196,7 @@ export function WeatherCheck() {
       <p className={`fit-summary ${!same && diff > 0 ? 'warn' : ''}`}>
         Sinds {dayLabel(res.winterStart)} nam je {fmt.int(Math.round(res.actual))} kWh van het net af. Met het weer van deze dagen en je verbruik van vorige winter had ik{' '}
         {fmt.int(Math.round(res.expected))} kWh verwacht: {same ? 'je zit op ongeveer hetzelfde niveau' : `je zit op ${verdict}`}.
-        {!same && diff > 0 && ' Dat past niet bij een flinke besparing door de nieuwe kozijnen. Wat het wel veroorzaakt, zie je hier niet: denk aan hoe je stookt, de airco, de boiler of een nieuw apparaat.'}
+        {!same && diff > 0 && ' Wat het veroorzaakt, zie je hier niet: denk aan hoe je stookt (bijvoorbeeld meer elektrisch verwarmen), de airco, de boiler of een nieuw apparaat. Nieuwe kozijnen zouden het verschil juist kleiner moeten maken.'}
       </p>
       <Chart res={res} />
       <p className="hint">

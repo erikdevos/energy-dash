@@ -247,7 +247,17 @@ export interface AdaxData {
 export interface MeterDagen {
   from: string;
   through: string;
-  days: Array<{ d: string; afnameNormaal: number; afnameDal: number; terugNormaal: number; terugDal: number }>;
+  days: Array<{
+    d: string;
+    afnameNormaal: number;
+    afnameDal: number;
+    terugNormaal: number;
+    terugDal: number;
+    /** opwek van de omvormer (kWh), als bekend */
+    pv?: number;
+    /** verbruik van het huis: opwek + afname - teruglevering, alleen als de opwek bekend is */
+    verbruik?: number;
+  }>;
 }
 
 export interface HourlyWeather {

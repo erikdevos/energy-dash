@@ -1,3 +1,4 @@
+import { SelfUse } from './SelfUse';
 import { useCallback, useMemo, useState } from 'react';
 import { api, type LiveReading, type SolarData, type SolarDaysData, type SolarQuartersData } from '../lib/api';
 import { usePoll } from '../lib/usePoll';
@@ -517,6 +518,7 @@ export function SolarPage({ kwp, panelen }: Props) {
   return (
     <div className="span-2 solar-page">
       <Hero m={model} solar={solar} kwp={kwp} panelen={panelen} />
+      <SelfUse />
       <Records m={model} />
       <Coverage m={model} />
       <CalendarHeat m={model} />
