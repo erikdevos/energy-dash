@@ -12,6 +12,7 @@ import { Waterfall } from './overview/Waterfall';
 import { fmt } from './charts/scale';
 import { Rich } from './Rich';
 import { BoilerCard } from './BoilerCard';
+import { BatterySizeCard } from './BatterySizeCard';
 import { BudgetBatteriesCard } from './BudgetBatteriesCard';
 import { SubsidyCard } from './SubsidyCard';
 
@@ -272,6 +273,7 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
       </Card>
 
       <BudgetBatteriesCard start={start} planned={planned} preset={dyn2027} data={data} basis={basis} onBasis={setBasis} />
+      <BatterySizeCard start={start} planned={planned} preset={dyn2027} data={data} basis={basis} />
 
       <Card
         title="Eigen stekkerbatterij: zelf instellen"
