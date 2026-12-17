@@ -1938,3 +1938,9 @@ nav.room-filter .chip {
   font-weight: 650;
   font-size: 14px;
 }
+
+.lev-range {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}

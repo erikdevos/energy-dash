@@ -46,6 +46,7 @@ const KOZIJNEN_MIGRATION = 'energy-dash:kozijnen-uitgevoerd-v1';
 const OVERIG_MIGRATION = 'energy-dash:overig-basisverbruik-v3';
 const WEER_MIGRATION = 'energy-dash:weer-laatste-12-v2';
 const PELLET_DREMPEL_MIGRATION = 'energy-dash:pellet-drempel-v1';
+const PRIJS_MIGRATION = 'energy-dash:prijsjaar-laatste-12-v1';
 
 interface Stored {
   scenario: Scenario;
@@ -118,6 +119,11 @@ function loadStored(): Partial<Stored> {
     if (!localStorage.getItem(PELLET_DREMPEL_MIGRATION)) {
       localStorage.setItem(PELLET_DREMPEL_MIGRATION, '1');
       delete st.startpunt;
+    }
+    // eenmalig: de standaard voor de beursprijzen is nu de laatste 12 maanden in plaats van 2025
+    if (!localStorage.getItem(PRIJS_MIGRATION)) {
+      localStorage.setItem(PRIJS_MIGRATION, '1');
+      st.priceYear = DEFAULT_PRICE_YEAR;
     }
     if (st.scenario) st.scenario = withDefaults(st.scenario);
     if (st.startpunt) st.startpunt = withDefaults(st.startpunt);

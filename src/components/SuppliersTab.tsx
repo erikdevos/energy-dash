@@ -1,4 +1,4 @@
-import { KEUZE, priceLabel } from '../model/defaults';
+import { KEUZE, ROLLING_PRICE_YEAR, priceLabel } from '../model/defaults';
 import { useEffect, useMemo, useState } from 'react';
 import type { SupplierData, SupplierRow } from '../model/suppliers';
 import { Card } from './Card';
@@ -52,6 +52,19 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
       .then((r) => setOffers(r.aanbiedingen))
       .catch(() => setOffers([]));
   }, []);
+  // het andere prijsjaar erbij, voor de bandbreedte van je keuze
+  const altYear = priceYear === ROLLING_PRICE_YEAR ? 2025 : ROLLING_PRICE_YEAR;
+  const [altData, setAltData] = useState<YearData | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api
+      .prices(altYear)
+      .then((p) => alive && setAltData({ ...year, priceYear: p.year, epex: p.prices }))
+      .catch(() => alive && setAltData(null));
+    return () => {
+      alive = false;
+    };
+  }, [altYear, year]);
   const all = household === 'plannen' ? planRows : nowRows;
   const bestVast = all.find((r) => r.contract.type === 'vast');
   const mine = all.find((r) => r.contract.leverancier === current && r.contract.type === 'vast');
@@ -76,6 +89,7 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
   const ageDays = updated ? Math.floor((now - updated.getTime()) / 86_400_000) : 0;
   const stale = ageDays > STALE_DAYS;
   const hero = chosen ?? all[0];
+  const altTotal = chosen && altData && hero === chosen ? run(chosen.scenario, altData).total : null;
 
   const column = (title: string, note: string, list: SupplierRow[], top: number) => {
     const shown = list.map((r, rank) => ({ r, rank })).filter(({ r, rank }) => showAll || rank < top || r === chosen || r === mine);
@@ -151,6 +165,12 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
             <p className="lev-hero-price">
               <strong>{fmt.eurTerug(hero.total)}</strong> per jaar <span>· {fmt.eur(hero.total / 12)} per maand</span>
             </p>
+            {altTotal !== null && (
+              <p className="lev-range">
+                Bandbreedte: {fmt.eurTerug(Math.min(hero.total, altTotal))} tot {fmt.eurTerug(Math.max(hero.total, altTotal))} per jaar, afhankelijk van de beursprijzen
+                ({priceLabel(priceYear)} of {priceLabel(altYear)}).
+              </p>
+            )}
             {bestVast && (
               <p className="lev-verdict">
                 {hero.total < bestVast.total

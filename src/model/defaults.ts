@@ -217,11 +217,12 @@ export function makePresets(huidig: Scenario['contract']): ContractPreset[] {
 }
 
 export const DEFAULT_LOCATION = { lat: 52.09, lon: 5.12, angle: 35, orientation: 'zuid' };
-export const DEFAULT_PRICE_YEAR = 2025;
 /** Besparing op de warmtevraag door nieuwe kozijnen (0-1); zit al in het startpunt. De waarde staat in profile.ts. */
 export const KOZIJNEN_UITGEVOERD = PROFILE.kozijnenUitgevoerd;
 /** Prijsjaar 2026 is de rollende set 'laatste 12 maanden' (zie server/prices.ts). */
 export const ROLLING_PRICE_YEAR = 2026;
+/** Standaard rekenen we met de echte beursprijzen van de laatste 12 maanden; een volledig kalenderjaar (2025) blijft te kiezen als vergelijking. */
+export const DEFAULT_PRICE_YEAR = ROLLING_PRICE_YEAR;
 /** Naam van een prijsjaar in lopende tekst ('beursprijzen van ...'); `kort` voor badges. */
 export function priceLabel(year: number, kort = false): string {
   if (year === ROLLING_PRICE_YEAR) return kort ? 'laatste 12 mnd' : 'de laatste 12 maanden';
