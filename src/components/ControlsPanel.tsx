@@ -1,3 +1,4 @@
+import { batteryScenario } from '../model/batteries';
 import { NETBEHEER, priceLabel, PVGIS_YEAR, ROLLING_PRICE_YEAR, ROLLING_WEATHER_YEAR, weatherLabel, type ContractPreset } from '../model/defaults';
 import { evAnnualKwh, kwp } from '../model/simulate';
 import type { Scenario } from '../model/types';
@@ -576,8 +577,21 @@ export function ControlsPanel(p: Props) {
 
       <Section title="Thuisbatterij" badge={s.batterij.aan ? `${fmt.one(s.batterij.capaciteitKwh)} kWh` : 'uit'} defaultOpen={false}>
         <Toggle label="Thuisbatterij" checked={s.batterij.aan} onChange={upd('batterij', 'aan')} />
-        <Slider label="Capaciteit" value={s.batterij.capaciteitKwh} min={2} max={30} step={0.5} display={(v) => `${fmt.one(v)} kWh`} onChange={upd('batterij', 'capaciteitKwh')} />
-        <Slider label="Vermogen" value={s.batterij.vermogenKw} min={1} max={11} step={0.5} display={(v) => `${fmt.one(v)} kW`} onChange={upd('batterij', 'vermogenKw')} />
+        <div className="battery-presets">
+          <button
+            type="button"
+            className="ghost-btn"
+            onClick={() => {
+              const b = batteryScenario('marstek-venus-e-3', true);
+              if (b) onChange((prev) => ({ ...prev, batterij: b }));
+            }}
+          >
+            Marstek Venus E 3.0 invullen
+          </button>
+          <span className="hint">4,6 kWh bruikbaar, 2,5 kW op een eigen groep, € 1.099 (stand 1 december 2026) zonder installatie van de groep. Op een gewoon stopcontact: zet het vermogen op 0,8 kW.</span>
+        </div>
+        <Slider label="Capaciteit" value={s.batterij.capaciteitKwh} min={2} max={30} step={0.1} display={(v) => `${fmt.one(v)} kWh`} onChange={upd('batterij', 'capaciteitKwh')} />
+        <Slider label="Vermogen" value={s.batterij.vermogenKw} min={0.5} max={11} step={0.1} display={(v) => `${fmt.one(v)} kW`} onChange={upd('batterij', 'vermogenKw')} />
         <Slider label="Rendement (heen en terug)" value={s.batterij.rendement} min={0.75} max={0.95} step={0.01} display={pct} onChange={upd('batterij', 'rendement')} />
         <Segmented
           label="Sturing"
@@ -593,7 +607,7 @@ export function ControlsPanel(p: Props) {
           value={s.batterij.aanschafprijs}
           min={0}
           max={15000}
-          step={250}
+          step={50}
           display={fmt.eur}
           onChange={upd('batterij', 'aanschafprijs')}
           hint="Indicatief. Vul je offerteprijs in voor een eerlijke terugverdientijd."

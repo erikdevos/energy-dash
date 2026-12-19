@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { batteryOptions } from '../model/goal';
-import { BATTERIJEN, BATTERIJ_STAND } from '../model/batteries';
+import { BATTERIJEN, BATTERIJ_RENDEMENT, BATTERIJ_STAND } from '../model/batteries';
 import { priceLabel, type ContractPreset } from '../model/defaults';
 import type { Scenario, YearData } from '../model/types';
 import { Card } from './Card';
@@ -19,7 +19,7 @@ interface Props {
 
 type Aansluiting = 'stopcontact' | 'groep';
 
-const RENDEMENT = 0.85;
+const RENDEMENT = BATTERIJ_RENDEMENT;
 
 const nl = (v: number, d = 1) => v.toFixed(d).replace('.', ',');
 
@@ -35,7 +35,7 @@ export function BudgetBatteriesCard({ start, planned, preset, data, basis, onBas
     [aansluiting],
   );
   const results = useMemo(
-    () => batteryOptions(start, planned, preset, data, flat.map((f) => ({ kwh: f.config.kwh, kw: f.kw, rendement: RENDEMENT }))),
+    () => batteryOptions(start, planned, preset, data, flat.map((f) => ({ kwh: f.config.bruikbaar ?? f.config.kwh, kw: f.kw, rendement: RENDEMENT }))),
     [start, planned, preset, data, flat],
   );
 
@@ -89,7 +89,7 @@ export function BudgetBatteriesCard({ start, planned, preset, data, basis, onBas
               return (
                 <div key={c.label} className="supplier-row battery-row" title={c.prijsNoot}>
                   <span className="supplier-name">
-                    <strong>{c.label}, {nl(c.kwh, c.kwh % 1 === 0 ? 0 : 2)} kWh</strong>
+                    <strong>{c.label}, {nl(c.kwh, c.kwh % 1 === 0 ? 0 : 2)} kWh{c.bruikbaar ? ` (${nl(c.bruikbaar)} bruikbaar)` : ''}</strong>
                     <Rich as="span" className="supplier-sub">
                       {nl(flat[i].kw)} kW, {c.prijs !== null ? `${fmt.eur(c.prijs)} (${fmt.eur(c.prijs / c.kwh)} per kWh)` : 'prijs onbekend'}
                     </Rich>

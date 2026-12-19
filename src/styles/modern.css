@@ -1944,3 +1944,12 @@ nav.room-filter .chip {
   font-size: 0.8rem;
   color: var(--text-secondary);
 }
+
+.battery-presets {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.battery-presets .ghost-btn {
+  justify-self: start;
+}

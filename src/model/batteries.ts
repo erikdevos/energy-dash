@@ -6,7 +6,10 @@
 
 export interface BatteryConfig {
   label: string;
+  /** nominale capaciteit (kWh) zoals de fabrikant of winkel die noemt */
   kwh: number;
+  /** bruikbare capaciteit (kWh), als de bron die noemt; het model rekent hiermee */
+  bruikbaar?: number;
   /** euro incl. BTW, of null als onbekend */
   prijs: number | null;
   prijsNoot: string;
@@ -34,7 +37,7 @@ export const BATTERIJEN: BatteryModel[] = [
     model: 'Venus E 3.0',
     kwStopcontact: 0.8,
     kwGroep: 2.5,
-    configs: [{ label: '1 batterij', kwh: 5.12, prijs: 1099, prijsNoot: '123accu.nl, incl. P1-meter, geen actie getoond' }],
+    configs: [{ label: '1 batterij', kwh: 5.12, bruikbaar: 4.6, prijs: 1099, prijsNoot: '123accu.nl, incl. P1-meter, geen actie getoond' }],
     bron: 'https://www.123accu.nl/Marstek-Venus-E-3-0-plug-in-thuisbatterij-i57624.html',
     opmerking:
       'Ruim 4,6 kWh bruikbaar (90%). Op dynamische tarieven via de P1-meter en de Marstek-app. Uitbreiden: bronnen verschillen (3 modules of 9 modules).',
@@ -83,3 +86,21 @@ export const BATTERIJEN: BatteryModel[] = [
     opmerking: 'Uit te breiden met BP1600 tot 9,6 kWh. Prijs van uitbreidingen niet gevonden.',
   },
 ];
+
+/** Rendement (heen en terug) waarmee de vergelijking rekent; een aanname, geen fabrieksopgave. */
+export const BATTERIJ_RENDEMENT = 0.85;
+
+/** Instellingen voor het scenario, voor de eerste uitvoering van een model: bruikbare capaciteit, vermogen op een eigen groep (of stopcontact), prijs. */
+export function batteryScenario(id: string, groep: boolean) {
+  const m = BATTERIJEN.find((x) => x.id === id);
+  const c = m?.configs[0];
+  if (!m || !c || c.prijs === null) return null;
+  return {
+    aan: true,
+    capaciteitKwh: c.bruikbaar ?? c.kwh,
+    vermogenKw: groep && m.kwGroep ? m.kwGroep : m.kwStopcontact,
+    rendement: BATTERIJ_RENDEMENT,
+    strategie: 'dynamisch' as const,
+    aanschafprijs: c.prijs,
+  };
+}
