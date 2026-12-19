@@ -22,7 +22,11 @@
     "collect": "node --env-file-if-exists=.env server/collect.ts",
     "import-dagen": "tsx scripts/import-dagen.ts",
     "import-meterstanden": "tsx scripts/import-meterstanden.ts",
-    "toets": "tsx scripts/toets-model.ts"
+    "toets": "tsx scripts/toets-model.ts",
+    "probe:smartthings": "node --env-file-if-exists=.env scripts/smartthings-probe.ts",
+    "watch:smartthings": "node --env-file-if-exists=.env scripts/smartthings-watch.ts",
+    "probe:electrolux": "node --env-file-if-exists=.env scripts/electrolux-probe.ts",
+    "watch:electrolux": "node --env-file-if-exists=.env scripts/electrolux-watch.ts"
   },
   "dependencies": {
     "react": "^19.2.8",

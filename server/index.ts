@@ -6,6 +6,7 @@ import { getPricesToday, getPriceRolling, getPriceYear, ROLLING_YEAR } from './p
 import { getWeatherRolling, getWeatherYear } from './pvgis.ts';
 import { chargee } from './chargee.ts';
 import { adax } from './adax.ts';
+import { dryer } from './electrolux.ts';
 import { getAdaxMinutes } from './adaxminute.ts';
 import { getWeather } from './weather.ts';
 import { readApparaten, saveApparaten } from './apparaten.ts';
@@ -125,6 +126,8 @@ const server = createServer(async (req, res) => {
       }
       case '/api/adax':
         return json(res, 200, await adax.read());
+      case '/api/droger':
+        return json(res, 200, await dryer.read());
       case '/api/adax/kwartieren':
         return json(res, 200, await adax.quarters());
       case '/api/adax/minuten': {
@@ -189,6 +192,8 @@ server.on('error', (err: NodeJS.ErrnoException) => {
 server.listen(PORT, HOST, () => {
   console.log(`energy-dash API op http://localhost:${PORT} (Chargee: ${chargee.describe()})`);
   adax.start();
+  dryer.start();
+  if (dryer.configured()) console.log('Droger: status en beurten worden bewaard in data/electrolux/.');
   if (adax.configured()) console.log('Adax: verbruik per radiator wordt opgehaald en bewaard in data/adax/.');
   void chargee.startCollector().then(() => {
     console.log(chargee.collecting ? 'Meterdata wordt opgeslagen in data/p1/.' : 'Losse collector actief: dashboard leest mee.');

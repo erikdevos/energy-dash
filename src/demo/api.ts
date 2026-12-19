@@ -1,4 +1,5 @@
 import type {
+  DryerData,
   Aanbieding,
   AdaxData,
   AdaxMinutesData,
@@ -146,6 +147,49 @@ function maanden(): MaandData {
   return {
     bron: SOURCE,
     maanden: months().map((m) => ({ maand: m.m, afname: Math.round(m.imp), teruglevering: Math.round(m.exp), ...(m.partial ? { deel: true } : {}) })),
+  };
+}
+
+/** Verzonnen droogbeurten van de laatste 70 dagen, met af en toe een beurt die de meting niet zag. */
+function droger(): DryerData {
+  const now = Date.now();
+  const today = dayStart(now);
+  const cycles: DryerData['cycles'] = [];
+  const unseen: DryerData['unseen'] = [];
+  const programs = ['MIXDRY', 'COTTON_ECO', 'SYNTHETICS', 'TOWELS'];
+  for (let d = addDays(today, -70); d <= today; d = addDays(d, 1)) {
+    const n = hash01(d / DAY, 51) < 0.35 ? 0 : hash01(d / DAY, 52) < 0.78 ? 1 : 2;
+    for (let i = 0; i < n; i++) {
+      const start = d + (8 + hash01(d / DAY, 60 + i) * 11) * HOUR;
+      const dur = (80 + hash01(d / DAY, 70 + i) * 90) * 60_000;
+      if (start + dur > now - 20 * 60_000) continue;
+      if (hash01(d / DAY, 80 + i) < 0.08) {
+        unseen.push({ t: start + dur + 5 * 60_000, n: 1 });
+        continue;
+      }
+      const avg = 500 + hash01(d / DAY, 90 + i) * 700;
+      cycles.push({
+        start,
+        end: start + dur,
+        program: programs[Math.floor(hash01(d / DAY, 100 + i) * programs.length)],
+        fase: 2,
+        avgW: Math.round(avg),
+        kwh: Math.round(((avg * dur) / HOUR / 1000) * 100) / 100,
+        q: hash01(d / DAY, 110 + i) < 0.7 ? 'goed' : 'ruw',
+      });
+    }
+  }
+  return {
+    configured: true,
+    now: { t: now, stale: false, connected: true, state: 'IDLE', phase: 'UNAVAILABLE', door: 'CLOSED', program: 'MY_DRY_PR_MIXDRY', running: false, remainingMin: null, since: null },
+    live: null,
+    model: 'Demo-droger',
+    pnc: null,
+    lifetime: 120 + cycles.length + unseen.length,
+    since: addDays(today, -70),
+    error: null,
+    cycles,
+    unseen,
   };
 }
 
@@ -515,6 +559,7 @@ export const demoApi: Api = {
     return tick<ApparatenData>({ bron: 'eigen', apparaten });
   },
   adax: () => tick(adax()),
+  droger: () => tick(droger()),
   adaxQuarters: () => tick(adaxQuarters()),
   adaxMinutes: (d) => tick(adaxMinutes(d)),
   pricesToday: () => tick(pricesToday()),

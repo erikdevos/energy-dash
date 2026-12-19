@@ -66,6 +66,7 @@ const realApi = {
     return (await res.json()) as ApparatenData;
   },
   adax: () => get<AdaxData>('/api/adax'),
+  droger: () => get<DryerData>('/api/droger'),
   adaxQuarters: () => get<AdaxQuartersData>('/api/adax/kwartieren'),
   adaxMinutes: (d: string) => get<AdaxMinutesData>(`/api/adax/minuten?d=${encodeURIComponent(d)}`),
   pricesToday: () => get<{ prices: Array<{ t: string; price: number }> }>('/api/prices/today'),
@@ -232,6 +233,45 @@ export interface JaarnotaSet {
 export interface MaandData {
   bron?: string;
   maanden: Array<{ maand: string; afname: number; teruglevering: number; deel?: boolean }>;
+}
+
+/** De AEG-wasdroger: actuele status, droogbeurten en een schatting van het verbruik per beurt uit de P1-meter. */
+export interface DryerData {
+  configured: boolean;
+  now: {
+    /** tijdstip van de laatste meting (ms); stale = die is te oud om de status van nu te noemen */
+    t: number;
+    stale: boolean;
+    connected: boolean;
+    state: string | null;
+    phase: string | null;
+    door: string | null;
+    program: string | null;
+    running: boolean;
+    remainingMin: number | null;
+    since: number | null;
+  } | null;
+  /** geschat vermogen van de droger nu (W) uit P1, op welke fase; null = niets draait of nog geen betrouwbare schatting */
+  live: { w: number; fase: number } | null;
+  model: string | null;
+  pnc: string | null;
+  /** beurtenteller in de droger zelf (alle beurten ooit) */
+  lifetime: number | null;
+  /** eerste meting van het dashboard (ms): alles in cycles en unseen telt vanaf dan */
+  since: number | null;
+  error: string | null;
+  cycles: Array<{
+    start: number;
+    end: number | null;
+    program: string | null;
+    /** geschat uit P1: fase, gemiddeld extra vermogen (W), kWh en hoe zeker; null = geen schatting mogelijk */
+    fase: number | null;
+    avgW: number | null;
+    kwh: number | null;
+    q: 'goed' | 'ruw' | null;
+  }>;
+  /** beurten die de teller telde maar die we niet zagen draaien */
+  unseen: Array<{ t: number; n: number }>;
 }
 
 /** Verbruik per Adax-radiator (ruimte), per dag in Wh. */

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES, FASEN, SHAPE_KEYS, SHAPE_LABELS, profile, yearlyKwh, type Appliance, type Category, type Fase } from '../model/appliances';
 import { api } from '../lib/api';
 import { AdaxCard } from './AdaxCard';
+import { DryerCard } from './DryerCard';
 import { DayBalance } from './DayBalance';
 import { WindowEffect } from './WindowEffect';
 import { Card } from './Card';
@@ -21,6 +22,7 @@ const JUMPS: Array<[string, string]> = [
   ['dagprofiel', 'Dagprofiel'],
   ['fases', 'Fases'],
   ['dagbalans', 'Dagbalans'],
+  ['droger', 'Droger'],
   ['radiatoren', 'Radiatoren'],
   ['kozijnen', 'Kozijnen'],
 ];
@@ -400,6 +402,8 @@ export function AppliancesTab({ modelKwh, pricePerKwh, boilerMonthly, kwp }: Pro
       </Card>
 
       <DayBalance apparaten={list} boilerMonthly={boilerMonthly} kwp={kwp} />
+
+      <DryerCard />
 
       <AdaxCard />
 
