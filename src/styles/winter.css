@@ -1,0 +1,40 @@
+.winter-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.winter-row {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.winter-offer {
+  border-style: dashed;
+}
+.winter-row-label {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.winter-row-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.winter-row-sub {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.winter-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.winter-offer-line {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.winter-days {
+  font-size: 9px;
+  opacity: 0.8;
+}

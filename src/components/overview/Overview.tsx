@@ -1,3 +1,4 @@
+import { WinterRiskCard } from '../WinterRiskCard';
 import { KEUZE } from '../../model/defaults';
 import { useState } from 'react';
 import type { Insight } from '../../model/insights';
@@ -173,6 +174,8 @@ export function Overview(p: Props) {
           </article>
         ))}
       </section>
+
+      <WinterRiskCard />
 
       <Card
         title="Waar gaat je stroom naartoe"

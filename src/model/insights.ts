@@ -38,33 +38,18 @@ export function buildInsights({ scenario, start, nowOutcome, presets, data, sett
   const out: Insight[] = [];
   const cost = (s: Scenario, p: ContractPreset) => run(p.apply(s), data).total;
 
-  // 1. Nu overstappen?
-  const now = nowOutcome.total;
-  const dynNow = cost(start, presets.dyn2026);
-  if (dynNow > now + 20) {
-    out.push({
-      id: 'blijven',
-      tone: 'good',
-      title: 'Blijf tot 1 januari bij je huidige contract',
-      value: `${eur(dynNow - now)} per jaar`,
-      text: 'zou een dynamisch contract je nu méér kosten. Met saldering en zonder terugleverkosten is je huidige contract voordelig.',
-    });
-  }
-
-  // 2. Keuze voor 2027, met de plannen die aan staan
-  const vast = cost(scenario, presets.vast2027);
+  // 1. 2027 bij Zonneplan (de overstap is definitief)
   const dyn = cost(scenario, presets.dyn2027);
-  const best = dyn < vast ? 'Zonneplan (jouw keuze)' : 'Greenchoice variabel';
   out.push({
     id: 'contract2027',
     tone: 'info',
-    title: `Vanaf 2027 lijkt ${best} het voordeligst`,
-    value: `${eur(Math.abs(vast - dyn))} per jaar`,
-    text: `verschil tussen Greenchoice variabel (${eur(vast)}, je huidige leverancier na je vaste contract) en Zonneplan dynamisch (${eur(dyn)}). Het model rekent met de beursprijzen van ${priceLabel(data.priceYear)}; het voorschot uit je aanbod is ${eur(KEUZE.voorschotPerMaand)} per maand.`,
+    title: 'Vanaf 2027 betaal je bij Zonneplan ongeveer dit per jaar',
+    value: eur(dyn),
+    text: `volgens het model, met de beursprijzen van ${priceLabel(data.priceYear)} en een gewone winter. Het voorschot uit je aanbod is ${eur(KEUZE.voorschotPerMaand)} per maand (${eur(KEUZE.jaarkostenAanbod)} per jaar). Een koudere winter of een stilstaande pelletkachel kost al gauw € 150 tot € 200 extra: zie de kaart hieronder.`,
     tab: 'scenarios',
   });
 
-  // 3. Winterverbruik: verwarming
+  // 2. Winterverbruik: verwarming
   const winter = [10, 11, 0, 1, 2];
   const heatWinter = winter.reduce((a, m) => a + nowOutcome.components.verwarming[m], 0);
   const winterTotal = winter.reduce((a, m) => a + Object.values(nowOutcome.components).reduce((x, arr) => x + arr[m], 0), 0);
@@ -73,11 +58,11 @@ export function buildInsights({ scenario, start, nowOutcome, presets, data, sett
     tone: 'bad',
     title: 'Elektrisch stoken is je grootste winterpost',
     value: kwh(heatWinter),
-    text: `van november t/m maart, ${Math.round((heatWinter / Math.max(1, winterTotal)) * 100)}% van je winterstroom (ca. ${eur(heatWinter * pricePerKwh)} als je het van het net haalt).`,
+    text: `van november t/m maart, ${Math.round((heatWinter / Math.max(1, winterTotal)) * 100)}% van je winterstroom (ca. ${eur(heatWinter * pricePerKwh)} als je het van het net haalt). Dat is het model met een werkende pelletkachel; de Adax-radiatoren verbruiken nu meer, zie de tab Verwarming.`,
     tab: 'verbruik',
   });
 
-  // 4. Boiler
+  // 3. Boiler
   const boilerYear = nowOutcome.components.boiler.reduce((a, b) => a + b, 0);
   const withHpBoiler: Scenario = { ...scenario, verbruik: { ...scenario.verbruik, boiler: 'warmtepomp', warmwaterTiming: 'zon' } };
   const boilerSaving = dyn - cost(withHpBoiler, presets.dyn2027);
@@ -90,7 +75,7 @@ export function buildInsights({ scenario, start, nowOutcome, presets, data, sett
     tab: 'doel',
   });
 
-  // 5. Verschuiven naar overdag
+  // 4. Verschuiven naar overdag
   const shifted = { ...scenario, verbruik: { ...scenario.verbruik, flexNaarZon: Math.max(scenario.verbruik.flexNaarZon, 0.7) } };
   const notShifted = { ...scenario, verbruik: { ...scenario.verbruik, flexNaarZon: start.verbruik.flexNaarZon } };
   const shiftNow = cost(notShifted, presets.nu) - cost(shifted, presets.nu);

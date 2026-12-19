@@ -68,13 +68,16 @@ export const MEASURES: Measure[] = [
 ];
 
 /**
- * Standaardplannen: een airco van 3,5 kW neemt grotendeels de elektrische radiatoren over (75% van de warmte),
- * nieuwe kozijnen en deuren (verwachting: 40-50% minder stoken), apparaten overdag.
+ * Standaardplannen: de Daikin hangt in de woonkamer en neemt daar grotendeels de Adax-radiator over. Dat is niet alle elektrische
+ * verwarming: de Adax-metingen van nov-dec 2026 laten zien dat de woonkamer ca. 65% van de radiatorstroom is en de slaapkamer de rest.
+ * Met 85% van de woonkamerwarmte komt het aandeel op ca. 55% (was 75%). SCOP 4,0 is een voorzichtiger aanname dan 4,5: lucht-lucht
+ * warmtepompen halen in de praktijk bij 0-5 graden vaak 3,0-4,0. Verder: nieuwe kozijnen en deuren (verwachting: 40-50% minder
+ * stoken), apparaten overdag.
  */
 export function applyMyPlans(s: Scenario, start: Scenario): Scenario {
   return withVerbruik(s, {
-    aircoAandeel: Math.max(start.verbruik.aircoAandeel, 0.75),
-    aircoScop: 4.5,
+    aircoAandeel: Math.max(start.verbruik.aircoAandeel, 0.55),
+    aircoScop: 4.0,
     aircoVermogenKw: 4.0,
     isolatieBesparing: Math.max(start.verbruik.isolatieBesparing, 0.45),
     flexNaarZon: Math.max(start.verbruik.flexNaarZon, 0.7),
