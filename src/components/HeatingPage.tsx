@@ -1,0 +1,802 @@
+import { useCallback, useMemo, useState } from 'react';
+import { api, type AdaxData, type AdaxQuartersData } from '../lib/api';
+import { useNow, usePoll } from '../lib/usePoll';
+import { Card } from './Card';
+import { StackedColumns } from './charts/StackedColumns';
+import { fmt, niceTicks } from './charts/scale';
+import '../styles/solar.css';
+import '../styles/heating.css';
+
+/*
+ * Pagina Verwarming: het verbruik van de Adax-radiatoren per kwartier en per uur, met de kamertemperatuur erbij.
+ * Alles komt uit onze eigen metingen van de Adax-cloud (data/adax/). Adax zelf geeft alleen dagtotalen van de laatste week;
+ * elk kwartier dat we niet gemeten hebben blijft daarom zichtbaar als gat, en de dagtotalen van Adax worden ernaast gelegd.
+ */
+
+const TZ = 'Europe/Amsterdam';
+const Q = 15 * 60_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--comp-1)', 'var(--comp-2)'];
+const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+
+const stamp = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
+const dayName = (key: string, o: Intl.DateTimeFormatOptions) => new Date(`${key}T12:00:00Z`).toLocaleDateString('nl-NL', { ...o, timeZone: 'UTC' });
+const longDate = (key: string) => dayName(key, { weekday: 'long', day: 'numeric', month: 'long' });
+const clock = (ms: number) => new Date(ms).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+const kw = (wh: number, hours: number) => wh / hours / 1000;
+const fmtKw = (v: number) => `${v.toFixed(v < 10 ? 2 : 1).replace('.', ',')} kW`;
+const fmtTemp = (v: number) => `${v.toFixed(1).replace('.', ',')} °C`;
+
+interface RoomData {
+  id: string;
+  naam: string;
+  color: string;
+  wh: Array<number | null>;
+  st: string;
+  temp: Array<number | null>;
+  doel: Array<number | null>;
+  /** totaal van wat we per kwartier gemeten hebben (Wh) */
+  total: number;
+}
+
+interface Day {
+  key: string;
+  /** eerste kwartier (index) en eerste kwartier van de volgende dag */
+  a: number;
+  b: number;
+  /** wat we per kwartier hebben, in kWh */
+  kwh: number;
+  /** kwartieren waarvan we de waarde kennen, en waarvan die direct gemeten is */
+  known: number;
+  measured: number;
+  /** kwartieren die voorbij zijn (een lopende dag is nog niet vol) */
+  expected: number;
+}
+
+interface Model {
+  from: number;
+  n: number;
+  /** index van het lopende kwartier */
+  nowIdx: number;
+  rooms: RoomData[];
+  /** lokale uur van elk kwartier (0-23) en of het kwartier het eerste van het uur is */
+  hour: Uint8Array;
+  firstOfHour: Uint8Array;
+  dayKey: string[];
+  days: Day[];
+  byDay: Map<string, Day>;
+  /** kwartier-index van het begin van het uur h op een dag */
+  hourStart: (d: Day, h: number) => number;
+}
+
+function buildModel(q: AdaxQuartersData, now: number): Model | null {
+  if (!q.rooms.length || q.n === 0) return null;
+  const rooms: RoomData[] = q.rooms
+    .map((r) => ({ ...r, color: '', total: r.wh.reduce<number>((s, v) => s + (v ?? 0), 0) }))
+    .sort((a, b) => b.total - a.total)
+    .map((r, i) => ({ ...r, color: COLORS[i % COLORS.length] }));
+  const n = q.n;
+  const hour = new Uint8Array(n);
+  const firstOfHour = new Uint8Array(n);
+  const dayKey: string[] = new Array(n);
+  let lastHourStart = -1;
+  let cached = '';
+  for (let i = 0; i < n; i++) {
+    const t = q.from + i * Q;
+    const hs = Math.floor(t / HOUR) * HOUR;
+    if (hs !== lastHourStart) {
+      cached = stamp.format(hs); // "jjjj-mm-dd uu"
+      lastHourStart = hs;
+    }
+    dayKey[i] = cached.slice(0, 10);
+    hour[i] = Number(cached.slice(11, 13));
+    firstOfHour[i] = t === hs ? 1 : 0;
+  }
+  const nowIdx = Math.floor((now - q.from) / Q);
+  const days: Day[] = [];
+  let a = 0;
+  for (let i = 1; i <= n; i++) {
+    if (i < n && dayKey[i] === dayKey[a]) continue;
+    const d: Day = { key: dayKey[a], a, b: i, kwh: 0, known: 0, measured: 0, expected: Math.max(0, Math.min(i, nowIdx) - a) };
+    for (let j = a; j < i; j++) {
+      let all = true;
+      let exact = true;
+      let sum = 0;
+      for (const r of rooms) {
+        if (r.wh[j] === null) all = false;
+        else sum += r.wh[j] as number;
+        if (r.st[j] !== 'm') exact = false;
+      }
+      if (all) {
+        d.known++;
+        d.kwh += sum / 1000;
+        if (exact) d.measured++;
+      }
+    }
+    days.push(d);
+    a = i;
+  }
+  const byDay = new Map(days.map((d) => [d.key, d]));
+  const hourStart = (d: Day, h: number) => {
+    for (let i = d.a; i < d.b; i++) if (hour[i] === h && firstOfHour[i]) return i;
+    return -1;
+  };
+  return { from: q.from, n, nowIdx, rooms, hour, firstOfHour, dayKey, days, byDay, hourStart };
+}
+
+/** Dagtotalen van Adax zelf (04:00 tot 04:00), per datum van het begin. Alleen dagen waarvoor alle ruimtes een waarde hebben. */
+function adaxDayTotals(adax: AdaxData | null, now: number): Map<string, { start: number; wh: number }> {
+  const out = new Map<string, { start: number; wh: number }>();
+  if (!adax) return out;
+  const sums = new Map<number, { wh: number; n: number }>();
+  for (const r of adax.rooms) for (const [t, wh] of r.uren) sums.set(t, { wh: (sums.get(t)?.wh ?? 0) + wh, n: (sums.get(t)?.n ?? 0) + 1 });
+  for (const [t, s] of sums) {
+    if (s.n < adax.rooms.filter((r) => r.uren.length).length || t + DAY > now) continue;
+    out.set(stamp.format(t).slice(0, 10), { start: t, wh: s.wh });
+  }
+  return out;
+}
+
+/** Wat onze kwartieren in een venster van 24 uur bij elkaar optellen (Wh), over alle ruimtes. */
+function ourWindow(m: Model, start: number): { wh: number; known: number; total: number } {
+  const i0 = Math.round((start - m.from) / Q);
+  let wh = 0;
+  let known = 0;
+  let total = 0;
+  for (let i = Math.max(0, i0); i < Math.min(m.n, i0 + 96); i++) {
+    total++;
+    let all = true;
+    let sum = 0;
+    for (const r of m.rooms) {
+      if (r.wh[i] === null) all = false;
+      else sum += r.wh[i] as number;
+    }
+    if (all) {
+      known++;
+      wh += sum;
+    }
+  }
+  return { wh, known, total };
+}
+
+// wortelschaal: lage vermogens (een radiator die net bijverwarmt) blijven zichtbaar naast de volle stand
+const heatColor = (t: number) => `color-mix(in srgb, var(--sun-deep) ${Math.round(Math.max(0.06, Math.min(1, Math.sqrt(Math.max(0, t)))) * 100)}%, var(--sun-empty))`;
+
+/* ---------- nu ---------- */
+
+function NowCard({ m, adaxTotals, lastSample, now }: { m: Model; adaxTotals: Map<string, { start: number; wh: number }>; lastSample: number | null; now: number }) {
+  const recent = [...adaxTotals.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-7);
+  const avgDay = recent.length ? recent.reduce((s, [, v]) => s + v.wh, 0) / recent.length / 1000 : null;
+  const today = m.days[m.days.length - 1];
+  const age = lastSample ? Math.round((now - lastSample) / 60_000) : null;
+  return (
+    <section className="card heat-hero">
+      <div className="heat-hero-big">
+        <span className="solar-eyebrow">Gemiddeld per dag, laatste {recent.length || 7} volle dagen</span>
+        <span className="heat-hero-number">
+          {avgDay === null ? '–' : fmt.one(avgDay)}
+          <small> kWh</small>
+        </span>
+        <div className="solar-hero-facts">
+          <span>
+            Vandaag tot nu <strong>{today ? fmt.kwh(today.kwh) : '–'}</strong> per kwartier gemeten
+          </span>
+          {age !== null && (
+            <span>
+              Laatste meting <strong>{age < 2 ? 'zojuist' : age < 90 ? `${age} min geleden` : clock(lastSample ?? now)}</strong>
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="heat-rooms">
+        {m.rooms.map((r) => {
+          let temp: number | null = null;
+          let doel: number | null = null;
+          let power: number | null = null;
+          for (let i = Math.min(m.n - 1, m.nowIdx); i >= Math.max(0, m.nowIdx - 3); i--) {
+            if (temp === null && r.temp[i] !== null) {
+              temp = r.temp[i];
+              doel = r.doel[i];
+            }
+            if (power === null && r.wh[i] !== null) power = kw(r.wh[i] as number, 0.25);
+          }
+          return (
+            <div key={r.id} className="heat-room">
+              <span className="heat-room-name">
+                <i style={{ background: r.color }} aria-hidden="true" />
+                {r.naam}
+              </span>
+              <strong>{temp === null ? '–' : fmtTemp(temp)}</strong>
+              <span className="heat-room-sub">{doel === null ? 'temperatuur wordt nu bijgehouden' : `ingesteld op ${fmtTemp(doel)}`}</span>
+              <span className="heat-room-sub">{power === null ? 'nog geen recent kwartier' : `laatste kwartier ${fmtKw(power)}`}</span>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/* ---------- een dag onder de loep ---------- */
+
+interface Slot {
+  /** eerste kwartier (index) en aantal kwartieren */
+  i: number;
+  len: number;
+  /** vermogen per ruimte (kW), null = niet bekend */
+  kw: Array<number | null>;
+  /** 'm' alles gemeten, 'g' deels afgeleid of deels onbekend, '-' niets bekend */
+  st: 'm' | 'g' | '-';
+}
+
+function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start: number; wh: number }> }) {
+  const days = useMemo(() => m.days.filter((d) => d.known > 0), [m]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [mode, setMode] = useState<'kwartier' | 'uur'>('kwartier');
+  const [hover, setHover] = useState<number | null>(null);
+  const sel = days.find((d) => d.key === picked) ?? days[days.length - 1];
+
+  const slots = useMemo<Slot[]>(() => {
+    if (!sel) return [];
+    const step = mode === 'uur' ? 4 : 1;
+    const out: Slot[] = [];
+    for (let i = sel.a; i < sel.b; ) {
+      // een uur loopt tot het volgende hele uur, ook op dagen waarop de klok verspringt
+      let len = 1;
+      if (step === 4) while (i + len < sel.b && !m.firstOfHour[i + len]) len++;
+      const kwr: Array<number | null> = [];
+      let worst: 'm' | 'g' | '-' = 'm';
+      let any = false;
+      for (const r of m.rooms) {
+        let sum = 0;
+        let k = 0;
+        for (let j = i; j < i + len; j++) {
+          if (r.wh[j] !== null) {
+            sum += r.wh[j] as number;
+            k++;
+            if (r.st[j] !== 'm' && worst === 'm') worst = 'g';
+          }
+        }
+        if (k < len && worst === 'm') worst = 'g';
+        if (k > 0) any = true;
+        kwr.push(k > 0 ? kw(sum, k * 0.25) : null);
+      }
+      out.push({ i, len, kw: kwr, st: any ? worst : '-' });
+      i += len;
+    }
+    return out;
+  }, [m, sel, mode]);
+
+  if (!sel) return null;
+  const nQ = sel.b - sel.a;
+  const W = 760;
+  const H = 230;
+  const PAD = { l: 52, r: 10, t: 14, b: 26 };
+  const plotW = W - PAD.l - PAD.r;
+  const x = (qi: number) => PAD.l + (qi / nQ) * plotW;
+  const sums = slots.map((s) => s.kw.reduce<number>((t, v) => t + (v ?? 0), 0));
+  const peak = Math.max(...sums, 0.1);
+  const ticks = niceTicks(0, peak, 3);
+  const top = ticks[ticks.length - 1];
+  const y = (v: number) => PAD.t + (1 - v / top) * (H - PAD.t - PAD.b);
+  const hourLabels = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => ({ h, qi: m.hourStart(sel, h) - sel.a })).filter((l) => l.qi >= 0);
+
+  // kamertemperatuur en ingestelde temperatuur
+  const hasTemp = m.rooms.some((r) => {
+    for (let i = sel.a; i < sel.b; i++) if (r.temp[i] !== null) return true;
+    return false;
+  });
+  let tMin = Infinity;
+  let tMax = -Infinity;
+  for (const r of m.rooms) {
+    for (let i = sel.a; i < sel.b; i++) {
+      for (const v of [r.temp[i], r.doel[i]]) {
+        if (v !== null) {
+          tMin = Math.min(tMin, v);
+          tMax = Math.max(tMax, v);
+        }
+      }
+    }
+  }
+  const TH = 140;
+  const tTicks = hasTemp ? niceTicks(Math.floor(tMin - 0.5), Math.ceil(tMax + 0.5), 3) : [];
+  const tLo = tTicks[0] ?? 0;
+  const tHi = tTicks[tTicks.length - 1] ?? 1;
+  const ty = (v: number) => PAD.t + (1 - (v - tLo) / (tHi - tLo)) * (TH - PAD.t - PAD.b);
+  const path = (series: Array<number | null>, steps: boolean) => {
+    let d = '';
+    let prevQ = -9;
+    for (let i = sel.a; i < sel.b; i++) {
+      const v = series[i];
+      if (v === null) continue;
+      const qi = i - sel.a + 0.5;
+      const gap = qi - prevQ > 3.5;
+      if (gap || !d) d += `M${x(qi).toFixed(1)},${ty(v).toFixed(1)}`;
+      else if (steps) d += `H${x(qi).toFixed(1)}V${ty(v).toFixed(1)}`;
+      else d += `L${x(qi).toFixed(1)},${ty(v).toFixed(1)}`;
+      prevQ = qi;
+    }
+    return d;
+  };
+
+  // Adax-dagtotaal naast wat wij per kwartier hebben
+  const adaxDay = adaxTotals.get(sel.key);
+  const ours = adaxDay ? ourWindow(m, adaxDay.start) : null;
+
+  const dayMax = Math.max(...days.map((d) => d.kwh), 1);
+  const hs = hover !== null ? slots[hover] : null;
+  const peakIdx = sums.indexOf(Math.max(...sums));
+  const cover = sel.expected ? Math.round((sel.known / sel.expected) * 100) : 0;
+
+  return (
+    <Card
+      title="Een dag onder de loep"
+      subtitle="Het gemiddelde vermogen per kwartier of per uur, met de kamertemperatuur eronder. Kies hieronder een dag."
+      actions={
+        <div className="year-chips" role="radiogroup" aria-label="Detailniveau">
+          {(['kwartier', 'uur'] as const).map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={mode === k} className={mode === k ? 'active' : ''} onClick={() => setMode(k)}>
+              {k === 'kwartier' ? 'Per kwartier' : 'Per uur'}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      <div className="solar-readout" aria-live="polite">
+        {hs ? (
+          <>
+            <strong>{clock(m.from + hs.i * Q)}</strong>
+            {mode === 'uur' ? ` – ${clock(m.from + (hs.i + hs.len) * Q)}` : ''} ·{' '}
+            {hs.st === '-'
+              ? 'geen meting'
+              : m.rooms.map((r, ri) => `${r.naam} ${hs.kw[ri] === null ? '–' : fmtKw(hs.kw[ri] as number)}`).join(' · ')}
+            {hs.st === 'g' && ' · deels afgeleid of onvolledig'}
+          </>
+        ) : (
+          <>
+            <strong>{fmt.kwh(sel.kwh)}</strong> per {mode === 'uur' ? 'uur' : 'kwartier'} gemeten · {longDate(sel.key)} · piek {fmtKw(sums[peakIdx] ?? 0)} om {clock(m.from + (slots[peakIdx]?.i ?? 0) * Q)}
+          </>
+        )}
+      </div>
+      <svg className="heat-day" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Vermogen per ${mode} van de radiatoren op ${longDate(sel.key)}`} onMouseLeave={() => setHover(null)}>
+        <defs>
+          <pattern id="heat-gap" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" stroke="var(--text-muted)" strokeWidth="1.2" strokeOpacity="0.45" />
+          </pattern>
+        </defs>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} className="solar-grid" />
+            <text x={PAD.l - 8} y={y(t) + 4} textAnchor="end" className="solar-axis">
+              {t === top ? `${fmt.one(t)} kW` : fmt.one(t)}
+            </text>
+          </g>
+        ))}
+        {hourLabels.map((l) => (
+          <text key={l.h} x={x(l.qi)} y={H - 8} textAnchor="middle" className="solar-axis">
+            {l.h}u
+          </text>
+        ))}
+        {slots.map((s, si) => {
+          const x0 = x(s.i - sel.a) + 0.5;
+          const w = Math.max(1, x(s.i - sel.a + s.len) - x(s.i - sel.a) - 1);
+          const future = s.i >= m.nowIdx;
+          if (s.st === '-') {
+            return future ? null : <rect key={si} x={x0} y={PAD.t} width={w} height={H - PAD.t - PAD.b} fill="url(#heat-gap)" opacity="0.55" />;
+          }
+          let acc = 0;
+          return (
+            <g key={si} opacity={s.st === 'g' ? 0.6 : 1}>
+              {m.rooms.map((r, ri) => {
+                const v = s.kw[ri];
+                if (v === null || v <= 0) return null;
+                const y1 = y(acc + v);
+                const y0 = y(acc);
+                acc += v;
+                return <rect key={r.id} x={x0} y={y1} width={w} height={Math.max(0.5, y0 - y1)} fill={r.color} rx={Math.min(2, w / 3)} />;
+              })}
+            </g>
+          );
+        })}
+        {hover !== null && hs && <rect x={x(hs.i - sel.a)} y={PAD.t} width={x(hs.i - sel.a + hs.len) - x(hs.i - sel.a)} height={H - PAD.t - PAD.b} className="heat-cursor" />}
+        {slots.map((s, si) => (
+          <rect key={`h${si}`} x={x(s.i - sel.a)} y={PAD.t} width={x(s.i - sel.a + s.len) - x(s.i - sel.a)} height={H - PAD.t - PAD.b} fill="transparent" onMouseEnter={() => setHover(si)} />
+        ))}
+      </svg>
+      <div className="heat-legend" aria-hidden="true">
+        {m.rooms.map((r) => (
+          <span key={r.id}>
+            <i style={{ background: r.color }} />
+            {r.naam}
+          </span>
+        ))}
+        <span>
+          <i className="heat-legend-est" />
+          afgeleid uit metingen eerder en later in dat uur
+        </span>
+        <span>
+          <i className="heat-legend-gap" />
+          niet gemeten
+        </span>
+      </div>
+
+      {hasTemp ? (
+        <>
+          <h3 className="mini-title">Kamertemperatuur (lijn) en ingestelde temperatuur (stippellijn)</h3>
+          <svg className="heat-day" viewBox={`0 0 ${W} ${TH}`} role="img" aria-label={`Kamertemperatuur en ingestelde temperatuur op ${longDate(sel.key)}`}>
+            {tTicks.map((t) => (
+              <g key={t}>
+                <line x1={PAD.l} x2={W - PAD.r} y1={ty(t)} y2={ty(t)} className="solar-grid" />
+                <text x={PAD.l - 8} y={ty(t) + 4} textAnchor="end" className="solar-axis">
+                  {t === tHi ? `${t} °C` : t}
+                </text>
+              </g>
+            ))}
+            {hourLabels.map((l) => (
+              <text key={l.h} x={x(l.qi)} y={TH - 8} textAnchor="middle" className="solar-axis">
+                {l.h}u
+              </text>
+            ))}
+            {m.rooms.map((r) => (
+              <g key={r.id}>
+                <path d={path(r.doel, true)} fill="none" stroke={r.color} strokeWidth="1.5" strokeDasharray="4 4" opacity="0.7" />
+                <path d={path(r.temp, false)} fill="none" stroke={r.color} strokeWidth="2.2" strokeLinejoin="round" />
+                {/* een losse meting heeft geen lijn, dus ook een punt per meting */}
+                {Array.from({ length: sel.b - sel.a }, (_, k) => {
+                  const v = r.temp[sel.a + k];
+                  return v === null ? null : <circle key={k} cx={x(k + 0.5)} cy={ty(v)} r={2.4} fill={r.color} />;
+                })}
+              </g>
+            ))}
+          </svg>
+        </>
+      ) : (
+        <p className="hint">
+          Van deze dag zijn geen kamertemperaturen bewaard. Het dashboard bewaart ze sinds de laatste aanpassing bij elke meting; vanaf dan vult deze grafiek zich.
+        </p>
+      )}
+
+      <p className="hint heat-reconcile">
+        Van deze dag zijn {sel.known} van de {sel.expected} kwartieren bekend ({cover}%).
+        {adaxDay && ours ? (
+          <>
+            {' '}
+            Adax meldt voor 04:00 tot 04:00 samen <strong>{fmt.kwh(adaxDay.wh / 1000)}</strong>; onze kwartieren dekken daarvan <strong>{fmt.kwh(ours.wh / 1000)}</strong> (
+            {adaxDay.wh > 0 ? Math.round((ours.wh / adaxDay.wh) * 100) : 100}%). Het verschil valt in kwartieren die we niet gemeten hebben.
+          </>
+        ) : (
+          ' Het dagtotaal van Adax is voor deze dag nog niet beschikbaar of niet meer op te halen (Adax geeft alleen de laatste zeven dagen).'
+        )}
+      </p>
+
+      <div className="day-strip" role="radiogroup" aria-label="Kies een dag">
+        {days.map((d, idx) => {
+          const [, mo, da] = d.key.split('-').map(Number);
+          const thin = d.expected > 0 && d.known / d.expected < 0.5;
+          return (
+            <button
+              key={d.key}
+              type="button"
+              role="radio"
+              aria-checked={d.key === sel.key}
+              className={`${d.key === sel.key ? 'active' : ''} ${thin ? 'thin' : ''}`}
+              title={`${dayName(d.key, { weekday: 'short', day: 'numeric', month: 'short' })}: ${fmt.kwh(d.kwh)} gemeten, ${d.known} van ${d.expected} kwartieren`}
+              onClick={() => setPicked(d.key)}
+            >
+              <i style={{ height: `${Math.max(4, (d.kwh / dayMax) * 100)}%` }} />
+              <span>
+                {da}
+                {(da === 1 || idx === 0) && <em>{MONTHS[mo - 1]}</em>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="hint">Een lichte kolom is een dag waarvan we minder dan de helft van de kwartieren hebben: het echte verbruik was daar hoger.</p>
+    </Card>
+  );
+}
+
+/* ---------- wanneer staat de verwarming aan ---------- */
+
+function PatternCard({ m }: { m: Model }) {
+  const [roomId, setRoomId] = useState<string>('alle');
+  const [hover, setHover] = useState<{ d: number; h: number } | null>(null);
+  const days = useMemo(() => m.days.filter((d) => d.known > 0), [m]);
+  const rooms = useMemo(() => (roomId === 'alle' ? m.rooms : m.rooms.filter((r) => r.id === roomId)), [m, roomId]);
+
+  const grid = useMemo(() => {
+    // per dag en uur: gemiddeld vermogen (kW) over de kwartieren die we kennen
+    const cells: Array<Array<{ kw: number; known: number } | null>> = days.map((d) => {
+      const row: Array<{ kw: number; known: number } | null> = new Array(24).fill(null);
+      const acc = Array.from({ length: 24 }, () => ({ wh: 0, k: 0 }));
+      for (let i = d.a; i < d.b; i++) {
+        let all = true;
+        let sum = 0;
+        for (const r of rooms) {
+          if (r.wh[i] === null) all = false;
+          else sum += r.wh[i] as number;
+        }
+        if (!all) continue;
+        acc[m.hour[i]].wh += sum;
+        acc[m.hour[i]].k++;
+      }
+      acc.forEach((c, h) => {
+        if (c.k) row[h] = { kw: kw(c.wh, c.k * 0.25), known: c.k };
+      });
+      return row;
+    });
+    const max = Math.max(0.1, ...cells.flatMap((r) => r.map((c) => c?.kw ?? 0)));
+    return { cells, max };
+  }, [m, days, rooms]);
+
+  if (!days.length) return null;
+  const CW = 14;
+  const GAP = 2;
+  const STEP = CW + GAP;
+  const LEFT = 30;
+  const TOP = 16;
+  const hov = hover ? grid.cells[hover.d]?.[hover.h] : null;
+  return (
+    <Card
+      title="Wanneer staat de verwarming aan?"
+      subtitle="Elke kolom is een dag, elke rij een uur. Hoe donkerder, hoe meer vermogen. Een leeg vakje is niet gemeten."
+      actions={
+        <div className="year-chips" role="radiogroup" aria-label="Ruimte">
+          {[{ id: 'alle', naam: 'Alle ruimtes' }, ...m.rooms].map((r) => (
+            <button key={r.id} type="button" role="radio" aria-checked={roomId === r.id} className={roomId === r.id ? 'active' : ''} onClick={() => setRoomId(r.id)}>
+              {r.naam}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      <div className="solar-readout" aria-live="polite">
+        {hover && days[hover.d] ? (
+          <>
+            <strong>{dayName(days[hover.d].key, { weekday: 'short', day: 'numeric', month: 'long' })}</strong> · {String(hover.h).padStart(2, '0')}:00 –{' '}
+            {String((hover.h + 1) % 24).padStart(2, '0')}:00 · {hov ? `${fmtKw(hov.kw)} gemiddeld (${hov.known} van 4 kwartieren bekend)` : 'niet gemeten'}
+          </>
+        ) : (
+          <>Beweeg over het raster voor de waarde per uur.</>
+        )}
+      </div>
+      <div className="solar-scroll">
+        <svg className="heat-grid" viewBox={`0 0 ${LEFT + days.length * STEP} ${TOP + 24 * STEP}`} role="img" aria-label="Gemiddeld vermogen van de radiatoren per uur van de dag, per dag" onMouseLeave={() => setHover(null)} style={{ minWidth: LEFT + days.length * STEP }}>
+          {days.map((d, di) => {
+            const [, mo, da] = d.key.split('-').map(Number);
+            return (
+              (da === 1 || di === 0 || da % 7 === 1) && (
+                <text key={d.key} x={LEFT + di * STEP} y={11} className="solar-axis">
+                  {da}
+                  {da === 1 || di === 0 ? ` ${MONTHS[mo - 1]}` : ''}
+                </text>
+              )
+            );
+          })}
+          {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => (
+            <text key={h} x={0} y={TOP + h * STEP + 11} className="solar-axis">
+              {String(h).padStart(2, '0')}u
+            </text>
+          ))}
+          {days.map((_, di) =>
+            grid.cells[di].map((c, h) => {
+              const x = LEFT + di * STEP;
+              const y = TOP + h * STEP;
+              return c ? (
+                <rect key={`${di}-${h}`} x={x} y={y} width={CW} height={CW} rx={3} fill={heatColor(c.kw / grid.max)} opacity={c.known < 4 ? 0.65 : 1} className="heat-cell" onMouseEnter={() => setHover({ d: di, h })} />
+              ) : (
+                <rect key={`${di}-${h}`} x={x} y={y} width={CW} height={CW} rx={3} className="cal-missing" onMouseEnter={() => setHover({ d: di, h })} />
+              );
+            }),
+          )}
+        </svg>
+      </div>
+      <div className="solar-scale" aria-hidden="true">
+        <span>stil</span>
+        {[0.1, 0.3, 0.5, 0.7, 0.9].map((t) => (
+          <i key={t} style={{ background: heatColor(t) }} />
+        ))}
+        <span>{fmtKw(grid.max)}</span>
+      </div>
+    </Card>
+  );
+}
+
+/* ---------- gemiddelde dag ---------- */
+
+const BLOCKS = [
+  { label: 'Nacht', sub: '00 tot 06 uur', from: 0, to: 6 },
+  { label: 'Ochtend', sub: '06 tot 12 uur', from: 6, to: 12 },
+  { label: 'Middag', sub: '12 tot 18 uur', from: 12, to: 18 },
+  { label: 'Avond', sub: '18 tot 24 uur', from: 18, to: 24 },
+];
+
+function AverageDayCard({ m }: { m: Model }) {
+  const [span, setSpan] = useState<7 | 14 | 0>(14);
+  const days = useMemo(() => {
+    const ok = m.days.filter((d) => d.known >= 24);
+    return span ? ok.slice(-span) : ok;
+  }, [m, span]);
+
+  const stats = useMemo(() => {
+    // gemiddeld vermogen per uur van de dag en per ruimte: alleen kwartieren die we kennen
+    const acc = m.rooms.map(() => Array.from({ length: 24 }, () => ({ wh: 0, k: 0 })));
+    for (const d of days) {
+      for (let i = d.a; i < d.b; i++) {
+        m.rooms.forEach((r, ri) => {
+          if (r.wh[i] === null) return;
+          acc[ri][m.hour[i]].wh += r.wh[i] as number;
+          acc[ri][m.hour[i]].k++;
+        });
+      }
+    }
+    const perHour = acc.map((rows) => rows.map((c) => (c.k ? kw(c.wh, c.k * 0.25) : 0)));
+    const blocks = BLOCKS.map((b) => {
+      let kwh = 0;
+      for (let h = b.from; h < b.to; h++) for (const rows of perHour) kwh += rows[h];
+      return { ...b, kwh };
+    });
+    const total = blocks.reduce((s, b) => s + b.kwh, 0);
+    return { perHour, blocks, total };
+  }, [m, days]);
+
+  if (!days.length) return null;
+  return (
+    <Card
+      title="Een gemiddelde dag"
+      subtitle="Het gemiddelde vermogen per uur van de dag, over de dagen waarvan we minstens de helft hebben."
+      actions={
+        <div className="year-chips" role="radiogroup" aria-label="Periode">
+          {([7, 14, 0] as const).map((s) => (
+            <button key={s} type="button" role="radio" aria-checked={span === s} className={span === s ? 'active' : ''} onClick={() => setSpan(s)}>
+              {s ? `Laatste ${s} dagen` : 'Alles'}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      <StackedColumns
+        ariaLabel="Gestapelde kolommen: gemiddeld vermogen per uur van de dag, per radiator, in kW"
+        categories={Array.from({ length: 24 }, (_, h) => String(h))}
+        categoryTitles={Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00 tot ${String((h + 1) % 24).padStart(2, '0')}:00`)}
+        up={m.rooms.map((r) => ({ key: r.id, label: r.naam, color: r.color }))}
+        down={[]}
+        values={Object.fromEntries(m.rooms.map((r, ri) => [r.id, stats.perHour[ri]]))}
+        height={200}
+        tickEvery={3}
+        unit="kW"
+        format={(v) => fmtKw(v)}
+        extraRows={(h) => [{ label: 'Samen', value: fmtKw(stats.perHour.reduce((s, rows) => s + rows[h], 0)), strong: true }]}
+      />
+      <div className="heat-blocks">
+        {stats.blocks.map((b) => (
+          <div key={b.label} className="heat-block">
+            <span className="heat-block-label">{b.label}</span>
+            <strong>{fmt.kwh(b.kwh)}</strong>
+            <span className="heat-block-sub">
+              {b.sub} · {stats.total ? Math.round((b.kwh / stats.total) * 100) : 0}%
+            </span>
+            <i style={{ width: `${stats.total ? (b.kwh / stats.total) * 100 : 0}%` }} />
+          </div>
+        ))}
+      </div>
+      <p className="hint">
+        Gemiddeld {fmt.kwh(stats.total)} per dag, over {days.length} dagen. Dit zijn de gemeten kwartieren; kwartieren zonder meting tellen niet mee, dus het echte
+        dagverbruik ligt iets hoger. Het goede dagtotaal staat in de kaart bovenaan.
+      </p>
+    </Card>
+  );
+}
+
+/* ---------- hoe goed meten we dit ---------- */
+
+function CoverageCard({ m, adaxTotals, lastSample, now }: { m: Model; adaxTotals: Map<string, { start: number; wh: number }>; lastSample: number | null; now: number }) {
+  const rows = [...adaxTotals.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .slice(0, 8)
+    .map(([key, v]) => {
+      const ours = ourWindow(m, v.start);
+      return { key, adax: v.wh / 1000, ours: ours.wh / 1000, pct: v.wh > 0 ? Math.min(100, Math.round((ours.wh / v.wh) * 100)) : 100, known: ours.known, total: ours.total };
+    });
+  const age = lastSample ? (now - lastSample) / 60_000 : null;
+  const stale = age !== null && age > 40;
+  const recentDays = m.days.slice(-7);
+  const exp = recentDays.reduce((s, d) => s + d.expected, 0);
+  const known = recentDays.reduce((s, d) => s + d.known, 0);
+  const measured = recentDays.reduce((s, d) => s + d.measured, 0);
+  return (
+    <Card title="Hoe goed meten we dit?" subtitle="Adax geeft zelf alleen dagtotalen van de laatste zeven dagen. Alles per kwartier komt uit onze eigen metingen, dus hier staat wat we missen.">
+      <div className="heat-cover-stats">
+        <div>
+          <strong>{exp ? Math.round((known / exp) * 100) : 0}%</strong>
+          <span>van de kwartieren in de laatste 7 dagen bekend</span>
+        </div>
+        <div>
+          <strong>{exp ? Math.round((measured / exp) * 100) : 0}%</strong>
+          <span>daarvan direct gemeten, de rest is afgeleid</span>
+        </div>
+        <div className={stale ? 'warn' : ''}>
+          <strong>{age === null ? '–' : age < 2 ? 'zojuist' : age < 90 ? `${Math.round(age)} min` : clock(lastSample ?? now)}</strong>
+          <span>{stale ? 'sinds de laatste meting: de collector draait niet' : 'sinds de laatste meting'}</span>
+        </div>
+      </div>
+      {rows.length > 0 && (
+        <div className="table-wrap">
+          <table className="heat-table">
+            <thead>
+              <tr>
+                <th>Dag (04:00 tot 04:00)</th>
+                <th>Dagtotaal Adax</th>
+                <th>Onze kwartieren</th>
+                <th>Gedekt</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.key}>
+                  <td>{dayName(r.key, { weekday: 'short', day: 'numeric', month: 'short' })}</td>
+                  <td>{fmt.kwh(r.adax)}</td>
+                  <td>{fmt.kwh(r.ours)}</td>
+                  <td>
+                    <span className="heat-bar" aria-hidden="true">
+                      <i style={{ width: `${r.pct}%` }} />
+                    </span>
+                    {r.pct}%
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="hint">
+        De radiatoren melden hun verbruik binnen het lopende klokuur; elk uur begint weer bij nul. Het dashboard leest ze daarom elke minuut
+        uit en bewaart elke meting, dus een kwartier is volledig als het dashboard of <code>npm run collect</code> toen draaide. Stond de laptop in slaapstand, dan blijft
+        het dagtotaal van Adax (de laatste zeven dagen, dus start het dashboard minstens één keer per week) wel kloppen, maar zijn die kwartieren leeg. Voor een sluitende
+        reeks is een apparaat nodig dat altijd aan staat, zoals de Pi-collector.
+      </p>
+    </Card>
+  );
+}
+
+/* ---------- pagina ---------- */
+
+export function HeatingPage() {
+  const fetchQ = useCallback(() => api.adaxQuarters(), []);
+  const fetchAdax = useCallback(() => api.adax(), []);
+  const quarters = usePoll<AdaxQuartersData>(fetchQ, 3 * 60_000);
+  const adax = usePoll<AdaxData>(fetchAdax, 10 * 60_000);
+  const now = useNow(60_000);
+  const model = useMemo(() => (quarters.data ? buildModel(quarters.data, now) : null), [quarters.data, now]);
+  const totals = useMemo(() => adaxDayTotals(adax.data, now), [adax.data, now]);
+
+  if (!quarters.data && !quarters.error) return <p className="hint">Radiatoren ophalen…</p>;
+  if (quarters.data && !quarters.data.configured) {
+    return (
+      <Card title="Verwarming" subtitle="Nog niet gekoppeld">
+        <p className="hint">
+          Maak in de Adax-app (Account, Remote user client API) een credential en zet <code>ADAX_CLIENT_ID</code> en <code>ADAX_CLIENT_SECRET</code> in je lokale <code>.env</code>.
+          Herstart daarna het dashboard; je radiatoren verschijnen hier per kwartier.
+        </p>
+      </Card>
+    );
+  }
+  if (!model || !quarters.data) {
+    return (
+      <Card title="Verwarming" subtitle="Nog geen metingen">
+        <p className="hint">{quarters.error ?? 'Zodra het dashboard een paar kwartier draait, verschijnen hier de eerste metingen van je radiatoren.'}</p>
+      </Card>
+    );
+  }
+  return (
+    <div className="span-2 solar-page heating-page">
+      <NowCard m={model} adaxTotals={totals} lastSample={quarters.data.lastSample} now={now} />
+      <DayCard m={model} adaxTotals={totals} />
+      <PatternCard m={model} />
+      <AverageDayCard m={model} />
+      <CoverageCard m={model} adaxTotals={totals} lastSample={quarters.data.lastSample} now={now} />
+    </div>
+  );
+}

@@ -66,6 +66,7 @@ const realApi = {
     return (await res.json()) as ApparatenData;
   },
   adax: () => get<AdaxData>('/api/adax'),
+  adaxQuarters: () => get<AdaxQuartersData>('/api/adax/kwartieren'),
   pricesToday: () => get<{ prices: Array<{ t: string; price: number }> }>('/api/prices/today'),
 };
 
@@ -240,6 +241,27 @@ export interface AdaxData {
   rooms: Array<{ id: string; naam: string; uren: Array<[number, number]> }>;
   /** verbruik per klokuur (begin van het uur in ms, Wh) per ruimte, vanaf het moment dat dit wordt bijgehouden; het lopende uur is nog niet compleet */
   uur: Array<{ id: string; naam: string; punten: Array<[number, number]> }>;
+}
+
+/** Verbruik en kamertemperatuur van de Adax-radiatoren per kwartier, uit onze eigen metingen. */
+export interface AdaxQuartersData {
+  configured: boolean;
+  /** begin van het eerste kwartier (ms, UTC); alle reeksen lopen per kwartier door tot en met het lopende kwartier */
+  from: number;
+  n: number;
+  /** tijd van de laatste meting (ms), of null */
+  lastSample: number | null;
+  rooms: Array<{
+    id: string;
+    naam: string;
+    /** Wh in dat kwartier; null = niet bekend */
+    wh: Array<number | null>;
+    /** per kwartier één teken: m = gemeten, g = afgeleid uit een meting eerder en later in hetzelfde uur, - = niet bekend */
+    st: string;
+    /** gemiddelde kamertemperatuur en ingestelde temperatuur (°C) in dat kwartier, null = geen meting */
+    temp: Array<number | null>;
+    doel: Array<number | null>;
+  }>;
 }
 
 /** Uurweer: temperatuur (°C) en zonnestraling (W/m²). */

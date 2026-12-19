@@ -124,6 +124,8 @@ const server = createServer(async (req, res) => {
       }
       case '/api/adax':
         return json(res, 200, await adax.read());
+      case '/api/adax/kwartieren':
+        return json(res, 200, await adax.quarters());
       case '/api/weather': {
         const from = num(q.get('from'), Date.now() - 14 * 86_400_000, 0, Date.now());
         return json(res, 200, (await getWeather(from)) ?? { t: [], tempC: [], rad: [] });

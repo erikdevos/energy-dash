@@ -1,0 +1,217 @@
+/* Pagina Verwarming: Adax-radiatoren per kwartier. Gebruikt de kleuren en kaarten van de zonnepagina. */
+
+.heat-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px 48px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--sun-deep) 20%, transparent), transparent 62%),
+    var(--surface-1);
+}
+.heat-hero-big {
+  display: grid;
+  gap: 6px;
+}
+.heat-hero-number {
+  font-size: clamp(44px, 7vw, 76px);
+  font-weight: 720;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  background: linear-gradient(100deg, var(--sun), var(--sun-deep));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.heat-hero-number small {
+  font-size: 0.34em;
+  letter-spacing: 0;
+  font-weight: 650;
+}
+.heat-rooms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-left: auto;
+}
+.heat-room {
+  display: grid;
+  gap: 3px;
+  min-width: 170px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.heat-room strong {
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+.heat-room-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+.heat-room-name i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.heat-room-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.heat-day {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.heat-cursor {
+  fill: var(--text-primary);
+  opacity: 0.08;
+  pointer-events: none;
+}
+.heat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 8px 0 4px 52px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.heat-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.heat-legend i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.heat-legend-est {
+  background: var(--text-muted);
+  opacity: 0.45;
+}
+.heat-legend-gap {
+  background: repeating-linear-gradient(45deg, transparent 0 2px, color-mix(in srgb, var(--text-muted) 55%, transparent) 2px 3px);
+  border: 1px solid var(--border);
+}
+.heat-reconcile strong {
+  color: var(--text-primary);
+}
+.day-strip button.thin i {
+  opacity: 0.45;
+}
+
+.heat-grid {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.heat-cell {
+  transition: transform 0.1s;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.heat-cell:hover {
+  transform: scale(1.25);
+  stroke: var(--text-primary);
+  stroke-width: 1.5;
+}
+
+.heat-blocks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.heat-block {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px 16px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.heat-block strong {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.heat-block-label {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+.heat-block-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.heat-block i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--sun), var(--sun-deep));
+}
+
+.heat-cover-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.heat-cover-stats > div {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.heat-cover-stats strong {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.heat-cover-stats span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.heat-cover-stats .warn strong {
+  color: var(--sun-deep);
+}
+.heat-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.heat-table th,
+.heat-table td {
+  padding: 7px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.heat-table th {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+.heat-bar {
+  display: inline-block;
+  width: 70px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 3px;
+  background: var(--sun-empty);
+  vertical-align: middle;
+  overflow: hidden;
+}
+.heat-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--sun), var(--sun-deep));
+}

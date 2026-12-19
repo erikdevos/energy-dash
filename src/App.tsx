@@ -14,6 +14,7 @@ import { DemoBadge } from './components/DemoBadge';
 import { isDemo } from './lib/mode';
 import { SolarCard } from './components/SolarCard';
 import { SolarPage } from './components/SolarPage';
+import { HeatingPage } from './components/HeatingPage';
 import { computeGoal } from './model/goal';
 import { AppliancesTab } from './components/AppliancesTab';
 import { TipsCard } from './components/TipsCard';
@@ -187,6 +188,7 @@ export default function App() {
     { id: 'nu', label: 'Nu' },
     { id: 'verbruik', label: 'Verbruik' },
     { id: 'zonnepanelen', label: 'Zonnepanelen' },
+    { id: 'verwarming', label: 'Verwarming' },
     { id: 'scenarios', label: "Scenario's" },
     { id: 'leveranciers', label: 'Leveranciers' },
     { id: 'apparaten', label: 'Apparaten' },
@@ -198,6 +200,7 @@ export default function App() {
     nu: 'Live van de meter, de prijzen van vandaag en morgen, en slimme tips.',
     verbruik: 'Waar je stroom naartoe gaat, per onderdeel en per maand.',
     zonnepanelen: 'Wat je dak opwekt: nu, per dag en door de jaren heen.',
+    verwarming: 'Wat je Adax-radiatoren verbruiken, per kwartier, met de kamertemperatuur erbij.',
     scenarios: 'Speel met de schuifjes en zie direct wat het met je kosten doet.',
     leveranciers: 'Vergelijk contracten en aanbieders voor na de saldering.',
     apparaten: 'Wat elk apparaat verbruikt, wanneer het draait en op welke fase het hangt.',
@@ -644,6 +647,8 @@ export default function App() {
           )}
 
           {tab === 'zonnepanelen' && <SolarPage live={live} kwp={(startpunt.zon.panelen * startpunt.zon.wpPerPaneel) / 1000} panelen={startpunt.zon.panelen} />}
+
+          {tab === 'verwarming' && <HeatingPage />}
 
           {tab === 'scenarios' && (
             <>

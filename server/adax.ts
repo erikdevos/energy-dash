@@ -1,3 +1,4 @@
+import { appendFile, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DATA_DIR, readJson, writeJson } from './cache.ts';
 
@@ -14,10 +15,25 @@ const RAW = join(DATA_DIR, 'adax', 'last-content.json');
 const SYNC_MS = 6 * 3600_000;
 // De energy_log geeft in de praktijk alleen dagtotalen (04:00 tot 04:00), ondanks wat de documentatie zegt.
 // Per uur zit er wel in /content?withEnergy=1: het verbruik van het huidige klokuur tot nu toe per radiator (energyWh bij energyTime).
-// De waarde loopt dus op binnen het uur en begint op het hele uur opnieuw bij ongeveer 0. Wij vragen hem elk kwartier op en nemen per uur
-// de hoogste waarde: dat mist alleen de laatste minuten van elk uur.
+// De waarde loopt dus op binnen het uur en begint op het hele uur opnieuw bij ongeveer 0. De cloud ververst hem maar om de paar minuten
+// (energyTime is soms ruim 4 minuten oud), dus we vragen hem elke minuut op en bewaren elke nieuwe waarde met zijn eigen tijdstip.
 const HOURLY = join(DATA_DIR, 'adax', 'uur.json');
-const HOURLY_MS = 15 * 60_000;
+// Klimaat (kamertemperatuur en ingestelde temperatuur) per meting, append-only: één regel per ruimte per meting,
+// [tijd in ms, ruimte-id, temperatuur, ingesteld, verwarming aan] in honderdsten graden, per maand een bestand.
+const CLIMATE_DIR = join(DATA_DIR, 'adax', 'klimaat');
+const QUARTER = 15 * 60_000;
+const HOUR = 3_600_000;
+// We meten elke minuut, net vóór de hele minuut. Daarbij zitten ook de metingen net vóór het einde van elk kwartier en uur: de waarde
+// begint om het hele uur opnieuw, dus een meting vlak ervoor mist vrijwel niets.
+const SAMPLE_EVERY_MS = 60_000;
+const SAMPLE_LEAD_MS = 10_000;
+// Draaien er meer processen tegelijk (dashboard en collector), dan meet er per minuut maar één: wie als eerste een bestand
+// voor die minuut aanmaakt, mag meten. Zo blijft het aantal aanroepen bij Adax op één per minuut.
+const CLAIM_DIR = join(DATA_DIR, 'adax', 'claim');
+// Geeft Adax een 429 (te veel aanroepen), dan wachten we een tijd met meten.
+const BACKOFF_MS = 10 * 60_000;
+// Het klimaat bewaren we alleen bij een verandering, en anders om de vijf minuten.
+const CLIMATE_EVERY_MS = 5 * 60_000;
 
 interface StoredHourly {
   /** per radiator (apparaat-id); optellen per ruimte gebeurt bij het lezen */
@@ -87,6 +103,10 @@ async function call<T>(path: string): Promise<T> {
 interface Room {
   id: string | number;
   name?: string;
+  /** honderdsten graden Celsius */
+  temperature?: number;
+  targetTemperature?: number;
+  heatingEnabled?: boolean;
 }
 
 /** De vorm van /content is niet in detail gedocumenteerd, dus lees ruimtes defensief. */
@@ -116,6 +136,55 @@ async function sync(): Promise<void> {
 
 let hourlyBusy = false;
 
+const lastClimate = new Map<string, { key: string; at: number }>();
+
+async function appendClimate(rooms: Room[]): Promise<void> {
+  const now = Date.now();
+  const lines: string[] = [];
+  for (const r of rooms) {
+    if (typeof r.temperature !== 'number') continue;
+    const id = String(r.id);
+    const key = `${r.temperature}|${r.targetTemperature ?? ''}|${r.heatingEnabled ? 1 : 0}`;
+    const prev = lastClimate.get(id);
+    if (prev && prev.key === key && now - prev.at < CLIMATE_EVERY_MS) continue;
+    lastClimate.set(id, { key, at: now });
+    lines.push(JSON.stringify([now, id, r.temperature, r.targetTemperature ?? null, r.heatingEnabled ? 1 : 0]));
+  }
+  if (!lines.length) return;
+  await mkdir(CLIMATE_DIR, { recursive: true });
+  await appendFile(join(CLIMATE_DIR, `${new Date(now).toISOString().slice(0, 7)}.jsonl`), `${lines.join('\n')}\n`);
+}
+
+/** Mag dit proces deze minuut meten? Eén proces per minuut: het eerste dat het claimbestand aanmaakt. */
+async function claimSlot(slot: number): Promise<boolean> {
+  try {
+    await mkdir(CLAIM_DIR, { recursive: true });
+    await writeFile(join(CLAIM_DIR, String(slot)), String(process.pid), { flag: 'wx' });
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code !== 'EEXIST'; // andere fouten (schijf vol e.d.) houden het meten niet tegen
+  }
+  // oude claims opruimen
+  void readdir(CLAIM_DIR)
+    .then((files) => Promise.all(files.filter((f) => Number(f) < slot - 30).map((f) => unlink(join(CLAIM_DIR, f)).catch(() => undefined))))
+    .catch(() => undefined);
+  return true;
+}
+
+let backoffUntil = 0;
+
+/** Plant de volgende meting net vóór de eerstvolgende hele minuut. Telt elke keer opnieuw, dus na slaapstand loopt het vanzelf weer synchroon. */
+function scheduleSample(): void {
+  const now = Date.now();
+  const next = Math.ceil((now + SAMPLE_LEAD_MS + 2000) / SAMPLE_EVERY_MS) * SAMPLE_EVERY_MS - SAMPLE_LEAD_MS;
+  setTimeout(() => {
+    scheduleSample();
+    if (Date.now() < backoffUntil) return;
+    void claimSlot(Math.round((Date.now() + SAMPLE_LEAD_MS) / SAMPLE_EVERY_MS)).then((mine) => {
+      if (mine) void sampleHourly();
+    });
+  }, next - now).unref();
+}
+
 async function sampleHourly(): Promise<void> {
   if (hourlyBusy) return;
   hourlyBusy = true;
@@ -140,8 +209,13 @@ async function sampleHourly(): Promise<void> {
       }
     }
     if (changed) await writeJson(HOURLY, stored);
+    await appendClimate(rooms);
   } catch (e) {
     const oorzaak = e instanceof Error && e.cause instanceof Error ? ` (${e.cause.message})` : '';
+    if (e instanceof Error && /\b429\b/.test(e.message)) {
+      backoffUntil = Date.now() + BACKOFF_MS;
+      console.error(`${new Date().toISOString()} Adax meldt te veel aanroepen (429): ${BACKOFF_MS / 60_000} minuten geen uurmetingen.`);
+    }
     console.error(`${new Date().toISOString()} Adax uurverbruik: ${e instanceof Error ? e.message : String(e)}${oorzaak}`);
   } finally {
     hourlyBusy = false;
@@ -171,13 +245,183 @@ function hourlyByRoom(h: StoredHourly | null): AdaxResponse['uur'] {
     // eerst per uur de hoogste waarde van dit apparaat (de waarde loopt op binnen het uur), dan optellen over de apparaten van de ruimte
     const perHour = new Map<number, number>();
     for (const [t, wh] of Object.entries(d.uren)) {
-      const hour = Math.floor(Number(t) / 3_600_000) * 3_600_000;
+      const hour = hourOfSample(Number(t), wh);
       perHour.set(hour, Math.max(perHour.get(hour) ?? 0, wh));
     }
     for (const [hour, wh] of perHour) room.punten.set(hour, (room.punten.get(hour) ?? 0) + wh);
     byRoom.set(d.roomId, room);
   }
   return [...byRoom].map(([id, r]) => ({ id, naam: r.naam, punten: [...r.punten].sort((a, b) => a[0] - b[0]) }));
+}
+
+export interface AdaxQuarters {
+  configured: boolean;
+  /** begin van het eerste kwartier (ms, UTC); alle reeksen lopen per kwartier door tot en met het lopende kwartier */
+  from: number;
+  n: number;
+  /** tijd van de laatste meting van de radiatoren (ms), of null */
+  lastSample: number | null;
+  rooms: Array<{
+    id: string;
+    naam: string;
+    /** Wh in dat kwartier; null = niet bekend */
+    wh: Array<number | null>;
+    /** per kwartier één teken: m = gemeten, g = afgeleid uit een meting eerder en later in hetzelfde uur, - = niet bekend */
+    st: string;
+    /** gemiddelde kamertemperatuur en ingestelde temperatuur (°C) in dat kwartier, null = geen meting */
+    temp: Array<number | null>;
+    doel: Array<number | null>;
+  }>;
+}
+
+const NEAR_MS = 30_000;
+const MAX_QUARTERS = 400 * 96;
+// Een radiator trekt nooit meer dan dit (W). De teller van Adax springt soms pas enkele minuten na het hele uur terug naar nul:
+// een meting vlak na het uur met meer energie dan in die paar minuten kan, hoort bij het uur ervoor.
+const MAX_RADIATOR_W = 2500;
+const LATE_RESET_MS = 10 * 60_000;
+
+/** Bij welk klokuur hoort deze meting: het uur waarin hij genomen is, of het uur ervoor bij een late terugstelling van de teller. */
+function hourOfSample(t: number, wh: number): number {
+  const hour = Math.floor(t / HOUR) * HOUR;
+  return t - hour < LATE_RESET_MS && wh > (MAX_RADIATOR_W * (t - hour)) / HOUR + 30 ? hour - HOUR : hour;
+}
+
+/** Opgelopen verbruik (Wh) sinds het begin van het uur op tijdstip t, uit de metingen van dat uur. exact = er is een meting binnen 30 seconden. */
+function cumulativeAt(points: Array<[number, number]>, t: number): { v: number; exact: boolean } | null {
+  let nearest: [number, number] | null = null;
+  for (const p of points) if (Math.abs(p[0] - t) <= NEAR_MS && (!nearest || Math.abs(p[0] - t) < Math.abs(nearest[0] - t))) nearest = p;
+  if (nearest) return { v: nearest[1], exact: true };
+  let before: [number, number] | null = null;
+  let after: [number, number] | null = null;
+  for (const p of points) {
+    if (p[0] <= t) before = p;
+    else if (!after) after = p;
+  }
+  if (!before || !after) return null;
+  return { v: before[1] + ((t - before[0]) / (after[0] - before[0])) * (after[1] - before[1]), exact: false };
+}
+
+/** Per radiator: de vier kwartieren van elk uur waarvan we metingen hebben. */
+function deviceQuarters(uren: Record<string, number>): Map<number, Array<{ wh: number; exact: boolean } | null>> {
+  const byHour = new Map<number, Array<[number, number]>>();
+  for (const [t, wh] of Object.entries(uren)) {
+    const hour = hourOfSample(Number(t), wh);
+    // een late meting van het vorige uur telt als de stand aan het einde van dat uur
+    (byHour.get(hour) ?? byHour.set(hour, []).get(hour)!).push([Math.min(Number(t), hour + HOUR), wh]);
+  }
+  const out = new Map<number, Array<{ wh: number; exact: boolean } | null>>();
+  for (const [hour, samples] of byHour) {
+    samples.sort((a, b) => a[0] - b[0]);
+    // het begin van het uur is exact nul; de teller loopt alleen op
+    const points: Array<[number, number]> = [[hour, 0]];
+    let top = 0;
+    for (const [t, wh] of samples) {
+      top = Math.max(top, wh);
+      points.push([t, top]);
+    }
+    const quarters: Array<{ wh: number; exact: boolean } | null> = [];
+    for (let j = 0; j < 4; j++) {
+      const a = cumulativeAt(points, hour + j * QUARTER);
+      const b = cumulativeAt(points, hour + (j + 1) * QUARTER);
+      quarters.push(a && b ? { wh: Math.max(0, b.v - a.v), exact: a.exact && b.exact } : null);
+    }
+    out.set(hour, quarters);
+  }
+  return out;
+}
+
+async function readClimate(): Promise<Map<string, Map<number, { t: number; d: number; n: number }>>> {
+  const perRoom = new Map<string, Map<number, { t: number; d: number; n: number }>>();
+  let files: string[] = [];
+  try {
+    files = (await readdir(CLIMATE_DIR)).filter((f) => /^\d{4}-\d{2}\.jsonl$/.test(f)).sort();
+  } catch {
+    return perRoom;
+  }
+  for (const f of files) {
+    for (const line of (await readFile(join(CLIMATE_DIR, f), 'utf8')).split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const [t, id, temp, target] = JSON.parse(line) as [number, string, number, number | null];
+        const q = Math.floor(t / QUARTER);
+        const room = perRoom.get(id) ?? perRoom.set(id, new Map()).get(id)!;
+        const c = room.get(q) ?? { t: 0, d: 0, n: 0 };
+        c.t += temp / 100;
+        c.d += (target ?? temp) / 100;
+        c.n++;
+        room.set(q, c);
+      } catch {
+        /* regel overslaan */
+      }
+    }
+  }
+  return perRoom;
+}
+
+async function readQuarters(): Promise<AdaxQuarters> {
+  const hourly = await readJson<StoredHourly>(HOURLY);
+  const climate = await readClimate();
+  const now = Date.now();
+  const empty: AdaxQuarters = { configured: configured(), from: Math.floor(now / QUARTER) * QUARTER, n: 0, lastSample: null, rooms: [] };
+  const devices = Object.values(hourly?.devices ?? {});
+  if (!devices.length) return empty;
+
+  const perDevice = devices.map((d) => ({ roomId: d.roomId, naam: d.naam, quarters: deviceQuarters(d.uren) }));
+  let first = Infinity;
+  let last = 0;
+  for (const d of devices) {
+    for (const t of Object.keys(d.uren)) {
+      first = Math.min(first, Number(t));
+      last = Math.max(last, Number(t));
+    }
+  }
+  const lastQuarter = Math.floor(now / QUARTER);
+  const firstQuarter = Math.max(Math.floor(first / HOUR) * (HOUR / QUARTER), lastQuarter - MAX_QUARTERS + 1);
+  const n = lastQuarter - firstQuarter + 1;
+
+  const rooms = new Map<string, { naam: string; devices: typeof perDevice }>();
+  for (const d of perDevice) (rooms.get(d.roomId) ?? rooms.set(d.roomId, { naam: d.naam, devices: [] }).get(d.roomId)!).devices.push(d);
+
+  const outRooms: AdaxQuarters['rooms'] = [];
+  for (const [id, room] of rooms) {
+    const wh: Array<number | null> = new Array(n).fill(null);
+    const st: string[] = new Array(n).fill('-');
+    for (let i = 0; i < n; i++) {
+      const hour = Math.floor((firstQuarter + i) / 4) * HOUR;
+      const j = (firstQuarter + i) % 4;
+      let sum = 0;
+      let all = true;
+      let exact = true;
+      for (const d of room.devices) {
+        const q = d.quarters.get(hour)?.[j];
+        if (!q) {
+          all = false;
+          break;
+        }
+        sum += q.wh;
+        exact &&= q.exact;
+      }
+      if (all) {
+        wh[i] = Math.round(sum * 10) / 10;
+        st[i] = exact ? 'm' : 'g';
+      }
+    }
+    const c = climate.get(id);
+    const temp: Array<number | null> = new Array(n).fill(null);
+    const doel: Array<number | null> = new Array(n).fill(null);
+    if (c) {
+      for (let i = 0; i < n; i++) {
+        const v = c.get(firstQuarter + i);
+        if (v) {
+          temp[i] = Math.round((v.t / v.n) * 100) / 100;
+          doel[i] = Math.round((v.d / v.n) * 100) / 100;
+        }
+      }
+    }
+    outRooms.push({ id, naam: room.naam, wh, st: st.join(''), temp, doel });
+  }
+  return { configured: configured(), from: firstQuarter * QUARTER, n, lastSample: last || null, rooms: outRooms };
 }
 
 export const adax = {
@@ -187,8 +431,9 @@ export const adax = {
     void runSync();
     setInterval(() => void runSync(), SYNC_MS).unref();
     void sampleHourly();
-    setInterval(() => void sampleHourly(), HOURLY_MS).unref();
+    scheduleSample();
   },
+  quarters: readQuarters,
   async read(): Promise<AdaxResponse> {
     const stored = await readJson<Stored>(STORE);
     const hourly = await readJson<StoredHourly>(HOURLY);

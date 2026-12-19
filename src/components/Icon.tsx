@@ -25,6 +25,13 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
     </>
   ),
+  verwarming: (
+    <>
+      <path d="M7 3.5c-1.6 1.7 1.6 2.8 0 4.5M12 3.5c-1.6 1.7 1.6 2.8 0 4.5M17 3.5c-1.6 1.7 1.6 2.8 0 4.5" />
+      <rect x="3" y="12" width="18" height="7" rx="1.8" />
+      <path d="M8 12v7M12 12v7M16 12v7" />
+    </>
+  ),
   scenarios: (
     <>
       <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />

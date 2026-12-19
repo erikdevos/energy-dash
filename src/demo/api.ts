@@ -1,6 +1,7 @@
 import type {
   Aanbieding,
   AdaxData,
+  AdaxQuartersData,
   Api,
   ApparatenData,
   DagMeting,
@@ -296,6 +297,41 @@ function adax(): AdaxData {
   return { configured: true, lastSync: iso(now), error: null, rooms, uur };
 }
 
+/** Kwartierdata van de verzonnen radiatoren: de laatste 28 dagen, met een paar gaten zoals in het echt. */
+function adaxQuarters(): AdaxQuartersData {
+  const now = Date.now();
+  const lastQ = Math.floor(now / QUARTER);
+  const n = 28 * 96;
+  const firstQ = lastQ - n + 1;
+  const rooms = KAMERS.map((k, ki) => {
+    const wh: Array<number | null> = [];
+    const st: string[] = [];
+    const temp: Array<number | null> = [];
+    const doel: Array<number | null> = [];
+    for (let i = 0; i < n; i++) {
+      const q = firstQ + i;
+      const t = q * QUARTER;
+      const hole = hash01(Math.floor(q / 12), ki + 3) < 0.08 || q === lastQ;
+      const heat = quarter(q).heatW * 0.25 * k.aandeel * (0.85 + 0.3 * hash01(q, ki));
+      const hour = new Date(t).getUTCHours();
+      const target = hour >= 7 && hour < 22 ? 20 : 16;
+      if (hole) {
+        wh.push(null);
+        st.push('-');
+        temp.push(null);
+        doel.push(null);
+      } else {
+        wh.push(Math.round(heat));
+        st.push(hash01(q, 90 + ki) < 0.1 ? 'g' : 'm');
+        temp.push(r1(target - 0.6 + 1.2 * hash01(q, 40 + ki)));
+        doel.push(target);
+      }
+    }
+    return { id: k.id, naam: k.naam, wh, st: st.join(''), temp, doel };
+  });
+  return { configured: true, from: firstQ * QUARTER, n, lastSample: now - 4 * 60_000, rooms };
+}
+
 // ---------- prijzen van vandaag, aanbieding, apparaten ----------
 
 function pricesToday() {
@@ -433,5 +469,6 @@ export const demoApi: Api = {
     return tick<ApparatenData>({ bron: 'eigen', apparaten });
   },
   adax: () => tick(adax()),
+  adaxQuarters: () => tick(adaxQuarters()),
   pricesToday: () => tick(pricesToday()),
 };

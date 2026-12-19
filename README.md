@@ -116,6 +116,14 @@ Er verzamelt altijd maar één proces tegelijk. De andere leest mee en neemt het
 
 Om de collector altijd te laten draaien zolang de Mac aan staat, staat er een launchd-bestand klaar in `scripts/launchd/`; installatie-instructies staan in het bestand zelf. Wil je ook meten als de Mac uit staat, dan heb je een apparaat nodig dat altijd aan is, zoals een Raspberry Pi of NAS met Node 22, of Home Assistant met de officiële Chargee-integratie.
 
+### Verwarming (Adax)
+
+De tab Verwarming laat het verbruik van je Adax-radiatoren per kwartier of per uur zien, met de kamertemperatuur erbij. Adax geeft zelf alleen dagtotalen van de laatste zeven dagen, dus de reeks per kwartier komt uit eigen metingen:
+- Het dashboard (of `npm run collect`) leest de radiatoren elke minuut uit, net voor de hele minuut. De teller van Adax loopt binnen het klokuur op en wordt door de cloud maar om de paar minuten ververst, dus we bewaren elke nieuwe waarde met zijn eigen tijdstip. Draaien dashboard en collector tegelijk, dan meet er per minuut maar één (claimbestanden in `data/adax/claim/`). Geeft Adax een 429, dan wachten we 10 minuten.
+- Elke meting blijft bewaard in `data/adax/uur.json`; kamertemperatuur en ingestelde temperatuur komen bij elke verandering, en anders om de vijf minuten, in `data/adax/klimaat/jjjj-mm.jsonl`.
+- Een kwartier waarvan we geen meting hebben blijft een gat. De pagina legt de dagtotalen van Adax naast wat de kwartieren optellen, zodat zichtbaar is wat ontbreekt.
+- Het dashboard moet minstens één keer per week draaien, anders valt een dag uit het zevendagenvenster van Adax.
+
 ### Jaarnota's
 
 De PDF's staan in `data/jaarnotas/`, de relevante cijfers in `data/jaarnotas.json`: kWh, tarieven, vaste kosten en meterstanden, zonder naam, adres of IBAN. Beide staan in `.gitignore`. Bij een nieuwe nota voeg je een blok toe aan `notas`. Heb je de jaaropbrengst van je omvormer, zet die dan als `opwekOmvormer` bij de nota: dan is de opwek gemeten in plaats van geschat.
