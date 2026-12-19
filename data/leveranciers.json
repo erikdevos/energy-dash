@@ -1,5 +1,5 @@
 {
-  "bijgewerkt": "1 november 2026",
+  "bijgewerkt": "19 december 2026",
   "bronnen": [
     {
       "naam": "Energievergelijk: energieprijzen per leverancier",
@@ -26,8 +26,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.304,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.32,
       "tlv2027": 0.082,
       "tlk2027": 0.057
     },
@@ -37,8 +37,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.316,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.328,
       "tlv2027": 0.088,
       "tlk2027": 0.082
     },
@@ -48,8 +48,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.303,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.298,
       "tlv2027": 0.08,
       "tlk2027": 0.077
     },
@@ -59,8 +59,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.313,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.315,
       "tlv2027": 0.084,
       "tlk2027": 0.045
     },
@@ -70,8 +70,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.299,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.319,
       "tlv2027": 0.078,
       "tlk2027": 0.074
     },
@@ -81,8 +81,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.298,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.305,
       "tlv2027": 0.078,
       "tlk2027": 0.068
     },
@@ -92,10 +92,10 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
       "tlv2027": 0.07,
       "tlk2027": 0.061,
-      "opmerking": "Stroomprijs onbekend; niet in de ranglijst."
+      "stroomAllIn2026": 0.347
     },
     {
       "id": "engie-vast-1j",
@@ -103,8 +103,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.305,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.316,
       "tlv2027": 0.112,
       "tlk2027": 0.106
     },
@@ -114,8 +114,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.32,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.292,
       "tlv2027": 0.087,
       "tlk2027": 0.056
     },
@@ -125,8 +125,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.304,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.322,
       "opmerking": "Terugleververgoeding/-kosten 2027 onbekend; niet in de ranglijst."
     },
     {
@@ -135,8 +135,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.294,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.301,
       "tlv2027": 0.081,
       "tlk2027": 0.079
     },
@@ -146,8 +146,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.304,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.322,
       "opmerking": "Terugleververgoeding/-kosten 2027 onbekend; niet in de ranglijst."
     },
     {
@@ -156,8 +156,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.335,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.322,
       "tlv2027": 0.185,
       "tlk2027": 0.18
     },
@@ -167,8 +167,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.299,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.319,
       "tlv2027": 0.094,
       "tlk2027": 0.074
     },
@@ -178,8 +178,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.299,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.302,
       "opmerking": "Terugleververgoeding/-kosten 2027 onbekend; niet in de ranglijst."
     },
     {
@@ -188,8 +188,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.329,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.343,
       "tlv2027": 0.09,
       "tlk2027": 0.062
     },
@@ -199,10 +199,10 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
       "tlv2027": 0.095,
       "tlk2027": 0.093,
-      "opmerking": "Stroomprijs onbekend; niet in de ranglijst."
+      "stroomAllIn2026": 0.328
     },
     {
       "id": "unitedconsumers-vast-1j",
@@ -210,8 +210,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.303,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.323,
       "tlv2027": 0.161,
       "tlk2027": 0.156
     },
@@ -221,8 +221,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.3,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.282,
       "tlv2027": 0.078,
       "tlk2027": 0.075
     },
@@ -232,8 +232,8 @@
       "type": "vast",
       "naam": "1 jaar vast",
       "vasteKostenPerMaand": null,
-      "bron": "Energievergelijk.nl (stroomprijs okt 2026; teruglevering 2027 per 3-10-2026)",
-      "stroomAllIn2026": 0.314,
+      "bron": "Energievergelijk.nl (stroomprijs 19-12-2026; teruglevering 2027 per 3-10-2026)",
+      "stroomAllIn2026": 0.301,
       "tlv2027": 0.084,
       "tlk2027": 0.049
     },
