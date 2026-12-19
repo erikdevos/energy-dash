@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { adax } from './adax.ts';
+import { spread } from './adaxestimate.ts';
 import { DATA_DIR } from './cache.ts';
 
 /*
@@ -37,7 +38,7 @@ export interface AdaxMinutes {
     timing: boolean;
     /** gemiddeld vermogen (W) per minuut, null = niet bekend */
     w: Array<number | null>;
-    /** per minuut één teken: f = hoeveelheid Adax en moment P1, a = Adax gelijkmatig over het kwartier, p = alleen P1, - = niet bekend */
+    /** per minuut één teken: f = hoeveelheid Adax en moment P1, a = Adax gelijkmatig over het kwartier, e = geschat (kwartier zonder meting), p = alleen P1, - = niet bekend */
     src: string;
   }>;
 }
@@ -177,37 +178,6 @@ async function calibrate(): Promise<Map<string, Calibration>> {
   return byRoom;
 }
 
-/** Verdeel `total` (Wh) over minuten naar gewicht, met een maximum per minuut (Wh); wat boven het maximum uitkomt gaat naar de rest. */
-function spread(weights: number[], total: number, capWh: number): number[] {
-  const out = weights.map(() => 0);
-  let left = total;
-  let open = weights.map((_, i) => i);
-  for (let round = 0; round < 4 && left > 1e-9 && open.length; round++) {
-    const sum = open.reduce((s, i) => s + weights[i], 0);
-    if (sum <= 0) {
-      for (const i of open) out[i] += left / open.length;
-      return out;
-    }
-    const next: number[] = [];
-    let used = 0;
-    for (const i of open) {
-      const add = (left * weights[i]) / sum;
-      const room = capWh - out[i];
-      if (add > room) {
-        out[i] += room;
-        used += room;
-      } else {
-        out[i] += add;
-        used += add;
-        next.push(i);
-      }
-    }
-    left -= used;
-    open = next;
-  }
-  return out;
-}
-
 export async function getAdaxMinutes(dayKey: string): Promise<AdaxMinutes | null> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) return null;
   const start = localMidnight(dayKey);
@@ -227,7 +197,11 @@ export async function getAdaxMinutes(dayKey: string): Promise<AdaxMinutes | null
     for (let qm = 0; qm < n; qm += 15) {
       const len = Math.min(15, n - qm);
       const qi = Math.round((start + qm * MIN - q.from) / QUARTER);
-      const total = qi >= 0 && qi < q.n ? room.wh[qi] : null;
+      const measured = qi >= 0 && qi < q.n ? room.wh[qi] : null;
+      // een kwartier zonder meting kan een schatting hebben (los van de metingen); die tonen we als 'e'
+      const estimated = measured === null && qi >= 0 && qi < q.n ? (room.est[qi] ?? null) : null;
+      const total = measured ?? estimated;
+      const isEst = measured === null && estimated !== null;
       // gewicht per minuut uit P1 (alleen minuten waarvan we de fase kennen)
       const raw: Array<number | null> = [];
       let covered = 0;
@@ -247,12 +221,12 @@ export async function getAdaxMinutes(dayKey: string): Promise<AdaxMinutes | null
           const wh = spread(weights, total * (len / 15), capWh);
           for (let k = 0; k < len; k++) {
             w[qm + k] = Math.round(wh[k] * 60);
-            src[qm + k] = raw[k] === null ? 'a' : 'f';
+            src[qm + k] = isEst ? 'e' : raw[k] === null ? 'a' : 'f';
           }
         } else {
           for (let k = 0; k < len; k++) {
             w[qm + k] = Math.round(total * 4);
-            src[qm + k] = 'a';
+            src[qm + k] = isEst ? 'e' : 'a';
           }
         }
       } else if (timing && covered > 0) {

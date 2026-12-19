@@ -307,6 +307,8 @@ function adaxQuarters(): AdaxQuartersData {
   const rooms = KAMERS.map((k, ki) => {
     const wh: Array<number | null> = [];
     const st: string[] = [];
+    const est: Array<number | null> = [];
+    const es: string[] = [];
     const temp: Array<number | null> = [];
     const doel: Array<number | null> = [];
     for (let i = 0; i < n; i++) {
@@ -319,16 +321,21 @@ function adaxQuarters(): AdaxQuartersData {
       if (hole) {
         wh.push(null);
         st.push('-');
+        // de gaten krijgen een schatting, behalve het lopende kwartier
+        est.push(q === lastQ ? null : Math.round(heat * (0.9 + 0.2 * hash01(q, 120 + ki))));
+        es.push(q === lastQ ? '-' : 'd');
         temp.push(null);
         doel.push(null);
       } else {
+        est.push(null);
+        es.push('-');
         wh.push(Math.round(heat));
         st.push(hash01(q, 90 + ki) < 0.1 ? 'g' : 'm');
         temp.push(r1(target - 0.6 + 1.2 * hash01(q, 40 + ki)));
         doel.push(target);
       }
     }
-    return { id: k.id, naam: k.naam, wh, st: st.join(''), temp, doel };
+    return { id: k.id, naam: k.naam, wh, st: st.join(''), est, es: es.join(''), temp, doel };
   });
   return { configured: true, from: firstQ * QUARTER, n, lastSample: now - 4 * 60_000, rooms };
 }
@@ -346,8 +353,17 @@ function adaxMinutes(dayKey: string): AdaxMinutesData {
     const src: string[] = new Array(n).fill('-');
     for (let qm = 0; qm < n; qm += 15) {
       const q = Math.floor((start + qm * 60_000) / QUARTER);
-      if (q * QUARTER >= now || hash01(Math.floor(q / 12), ki + 3) < 0.08) continue;
+      if (q * QUARTER >= now) continue;
+      const hole = hash01(Math.floor(q / 12), ki + 3) < 0.08;
       const wh = quarter(q).heatW * 0.25 * k.aandeel * (0.85 + 0.3 * hash01(q, ki));
+      if (hole) {
+        // zonder meting: een schatting, gelijkmatig over het kwartier
+        for (let j = 0; j < Math.min(15, n - qm); j++) {
+          w[qm + j] = Math.round(wh * 4);
+          src[qm + j] = 'e';
+        }
+        continue;
+      }
       const on = Math.min(15, Math.round((wh / RATED) * 60));
       const phase = Math.floor(hash01(q, 70 + ki) * 15);
       for (let j = 0; j < Math.min(15, n - qm); j++) {

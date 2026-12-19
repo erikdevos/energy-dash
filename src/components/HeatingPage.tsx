@@ -34,6 +34,9 @@ interface RoomData {
   color: string;
   wh: Array<number | null>;
   st: string;
+  /** schatting (Wh) voor kwartieren zonder meting; los van wh, nooit allebei */
+  est: Array<number | null>;
+  es: string;
   temp: Array<number | null>;
   doel: Array<number | null>;
   /** totaal van wat we per kwartier gemeten hebben (Wh) */
@@ -52,6 +55,9 @@ interface Day {
   measured: number;
   /** kwartieren die voorbij zijn (een lopende dag is nog niet vol) */
   expected: number;
+  /** schatting voor kwartieren zonder meting (kWh, over alle ruimtes) en het aantal kwartieren met een schatting */
+  est: number;
+  estQ: number;
 }
 
 interface Model {
@@ -98,8 +104,17 @@ function buildModel(q: AdaxQuartersData, now: number): Model | null {
   let a = 0;
   for (let i = 1; i <= n; i++) {
     if (i < n && dayKey[i] === dayKey[a]) continue;
-    const d: Day = { key: dayKey[a], a, b: i, kwh: 0, known: 0, measured: 0, expected: Math.max(0, Math.min(i, nowIdx) - a) };
+    const d: Day = { key: dayKey[a], a, b: i, kwh: 0, known: 0, measured: 0, expected: Math.max(0, Math.min(i, nowIdx) - a), est: 0, estQ: 0 };
     for (let j = a; j < i; j++) {
+      let anyEst = false;
+      for (const r of rooms) {
+        const e = r.est[j];
+        if (r.wh[j] === null && e !== null) {
+          d.est += e / 1000;
+          anyEst = true;
+        }
+      }
+      if (anyEst) d.estQ++;
       let all = true;
       let exact = true;
       let sum = 0;
@@ -108,9 +123,10 @@ function buildModel(q: AdaxQuartersData, now: number): Model | null {
         else sum += r.wh[j] as number;
         if (r.st[j] !== 'm') exact = false;
       }
+      // gemeten kWh telt per ruimte mee, ook als een andere ruimte dat kwartier ontbreekt, zodat gemeten plus geschat het dagtotaal geeft
+      d.kwh += sum / 1000;
       if (all) {
         d.known++;
-        d.kwh += sum / 1000;
         if (exact) d.measured++;
       }
     }
@@ -139,8 +155,10 @@ function adaxDayTotals(adax: AdaxData | null, now: number): Map<string, { start:
 }
 
 /** Wat onze kwartieren in een venster van 24 uur bij elkaar optellen (Wh), over alle ruimtes. */
-function ourWindow(m: Model, start: number): { wh: number; known: number; total: number } {
+function ourWindow(m: Model, start: number): { wh: number; known: number; total: number; measured: number; est: number } {
   const i0 = Math.round((start - m.from) / Q);
+  let measured = 0;
+  let est = 0;
   let wh = 0;
   let known = 0;
   let total = 0;
@@ -149,15 +167,20 @@ function ourWindow(m: Model, start: number): { wh: number; known: number; total:
     let all = true;
     let sum = 0;
     for (const r of m.rooms) {
-      if (r.wh[i] === null) all = false;
-      else sum += r.wh[i] as number;
+      if (r.wh[i] === null) {
+        all = false;
+        est += r.est[i] ?? 0;
+      } else {
+        sum += r.wh[i] as number;
+        measured += r.wh[i] as number;
+      }
     }
     if (all) {
       known++;
       wh += sum;
     }
   }
-  return { wh, known, total };
+  return { wh, known, total, measured, est };
 }
 
 // wortelschaal: lage vermogens (een radiator die net bijverwarmt) blijven zichtbaar naast de volle stand
@@ -226,12 +249,28 @@ interface Slot {
   len: number;
   /** vermogen per ruimte (kW), null = niet bekend */
   kw: Array<number | null>;
-  /** 'm' alles gemeten, 'g' deels afgeleid of deels onbekend, '-' niets bekend */
-  st: 'm' | 'g' | '-';
+  /** het deel van het vermogen per ruimte (kW) dat een schatting is, bovenop kw; null = geen schatting */
+  ekw: Array<number | null>;
+  /** 'm' alles gemeten, 'g' deels afgeleid of deels onbekend, 'e' alleen schatting, '-' niets bekend */
+  st: 'm' | 'g' | 'e' | '-';
+}
+
+/** Gestreepte vulling in de kleur van een ruimte: zo zie je wat geschat is en niet gemeten. */
+function EstPatterns({ rooms }: { rooms: Array<{ id: string; color: string }> }) {
+  return (
+    <>
+      {rooms.map((r) => (
+        <pattern key={r.id} id={`heat-est-${r.id}`} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="5" height="5" fill={r.color} opacity="0.16" />
+          <line x1="0" y1="0" x2="0" y2="5" stroke={r.color} strokeWidth="2" opacity="0.85" />
+        </pattern>
+      ))}
+    </>
+  );
 }
 
 function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start: number; wh: number }> }) {
-  const days = useMemo(() => m.days.filter((d) => d.known > 0), [m]);
+  const days = useMemo(() => m.days.filter((d) => d.known > 0 || d.estQ > 0), [m]);
   const [picked, setPicked] = useState<string | null>(null);
   const [mode, setMode] = useState<'minuut' | 'kwartier' | 'uur'>('kwartier');
   const [hover, setHover] = useState<number | null>(null);
@@ -246,23 +285,34 @@ function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start:
       let len = 1;
       if (step === 4) while (i + len < sel.b && !m.firstOfHour[i + len]) len++;
       const kwr: Array<number | null> = [];
-      let worst: 'm' | 'g' | '-' = 'm';
-      let any = false;
+      const ekw: Array<number | null> = [];
+      let worst: 'm' | 'g' = 'm';
+      let anyM = false;
+      let anyE = false;
       for (const r of m.rooms) {
         let sum = 0;
         let k = 0;
+        let esum = 0;
+        let ke = 0;
         for (let j = i; j < i + len; j++) {
           if (r.wh[j] !== null) {
             sum += r.wh[j] as number;
             k++;
             if (r.st[j] !== 'm' && worst === 'm') worst = 'g';
+          } else if (r.est[j] !== null) {
+            esum += r.est[j] as number;
+            ke++;
           }
         }
-        if (k < len && worst === 'm') worst = 'g';
-        if (k > 0) any = true;
-        kwr.push(k > 0 ? kw(sum, k * 0.25) : null);
+        if (k + ke < len && worst === 'm') worst = 'g';
+        if (k > 0) anyM = true;
+        if (ke > 0) anyE = true;
+        // gemeten en geschat delen dezelfde noemer, zodat de twee stukken samen het gemiddelde vermogen van het blok zijn
+        const span = (k + ke) * 0.25;
+        kwr.push(k > 0 ? kw(sum, span) : null);
+        ekw.push(ke > 0 ? kw(esum, span) : null);
       }
-      out.push({ i, len, kw: kwr, st: any ? worst : '-' });
+      out.push({ i, len, kw: kwr, ekw, st: anyM ? worst : anyE ? 'e' : '-' });
       i += len;
     }
     return out;
@@ -275,7 +325,7 @@ function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start:
   const PAD = { l: 52, r: 10, t: 14, b: 26 };
   const plotW = W - PAD.l - PAD.r;
   const x = (qi: number) => PAD.l + (qi / nQ) * plotW;
-  const sums = slots.map((s) => s.kw.reduce<number>((t, v) => t + (v ?? 0), 0));
+  const sums = slots.map((s) => s.kw.reduce<number>((t, v, ri) => t + (v ?? 0) + (s.ekw[ri] ?? 0), 0));
   const peak = Math.max(...sums, 0.1);
   const ticks = niceTicks(0, peak, 3);
   const top = ticks[ticks.length - 1];
@@ -324,7 +374,9 @@ function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start:
   const adaxDay = adaxTotals.get(sel.key);
   const ours = adaxDay ? ourWindow(m, adaxDay.start) : null;
 
-  const dayMax = Math.max(...days.map((d) => d.kwh), 1);
+  const dayMax = Math.max(...days.map((d) => d.kwh + d.est), 1);
+  const estKinds = new Set<string>();
+  for (const r of m.rooms) for (let i = sel.a; i < sel.b; i++) if (r.es[i] && r.es[i] !== '-') estKinds.add(r.es[i]);
   const hs = hover !== null ? slots[hover] : null;
   const peakIdx = sums.indexOf(Math.max(...sums));
   const cover = sel.expected ? Math.round((sel.known / sel.expected) * 100) : 0;
@@ -360,12 +412,19 @@ function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start:
             {mode === 'uur' ? ` – ${clock(m.from + (hs.i + hs.len) * Q)}` : ''} ·{' '}
             {hs.st === '-'
               ? 'geen meting'
-              : m.rooms.map((r, ri) => `${r.naam} ${hs.kw[ri] === null ? '–' : fmtKw(hs.kw[ri] as number)}`).join(' · ')}
+              : m.rooms
+                  .map((r, ri) => {
+                    const total = hs.kw[ri] === null && hs.ekw[ri] === null ? null : (hs.kw[ri] ?? 0) + (hs.ekw[ri] ?? 0);
+                    const guess = hs.ekw[ri] ?? 0;
+                    return `${r.naam} ${total === null ? '–' : fmtKw(total)}${guess > 0 && hs.st !== 'e' ? ` (waarvan ${fmtKw(guess)} geschat)` : ''}`;
+                  })
+                  .join(' · ')}
+            {hs.st === 'e' && ' · geschat, niet gemeten'}
             {hs.st === 'g' && ' · deels afgeleid of onvolledig'}
           </>
         ) : (
           <>
-            <strong>{fmt.kwh(sel.kwh)}</strong> per {mode === 'uur' ? 'uur' : 'kwartier'} gemeten · {longDate(sel.key)} · piek {fmtKw(sums[peakIdx] ?? 0)} om {clock(m.from + (slots[peakIdx]?.i ?? 0) * Q)}
+            <strong>{fmt.kwh(sel.kwh)}</strong> per {mode === 'uur' ? 'uur' : 'kwartier'} gemeten{sel.est > 0 ? `, plus ${fmt.kwh(sel.est)} geschat` : ''} · {longDate(sel.key)} · piek {fmtKw(sums[peakIdx] ?? 0)} om {clock(m.from + (slots[peakIdx]?.i ?? 0) * Q)}
           </>
         )}
       </div>
@@ -374,6 +433,7 @@ function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start:
           <pattern id="heat-gap" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <line x1="0" y1="0" x2="0" y2="6" stroke="var(--text-muted)" strokeWidth="1.2" strokeOpacity="0.45" />
           </pattern>
+          <EstPatterns rooms={m.rooms} />
         </defs>
         {ticks.map((t) => (
           <g key={t}>
@@ -395,17 +455,37 @@ function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start:
           if (s.st === '-') {
             return future ? null : <rect key={si} x={x0} y={PAD.t} width={w} height={H - PAD.t - PAD.b} fill="url(#heat-gap)" opacity="0.55" />;
           }
+          // per ruimte eerst het gemeten deel, daarbovenop het geschatte deel (gestreept)
           let acc = 0;
+          const measured: React.ReactNode[] = [];
+          const guessed: React.ReactNode[] = [];
+          m.rooms.forEach((r, ri) => {
+            for (const [kind, v] of [
+              ['m', s.kw[ri]],
+              ['e', s.ekw[ri]],
+            ] as const) {
+              if (v === null || v <= 0) continue;
+              const y1 = y(acc + v);
+              const y0 = y(acc);
+              acc += v;
+              const rect = (
+                <rect
+                  key={`${r.id}${kind}`}
+                  x={x0}
+                  y={y1}
+                  width={w}
+                  height={Math.max(0.5, y0 - y1)}
+                  fill={kind === 'm' ? r.color : `url(#heat-est-${r.id})`}
+                  rx={Math.min(2, w / 3)}
+                />
+              );
+              (kind === 'm' ? measured : guessed).push(rect);
+            }
+          });
           return (
-            <g key={si} opacity={s.st === 'g' ? 0.6 : 1}>
-              {m.rooms.map((r, ri) => {
-                const v = s.kw[ri];
-                if (v === null || v <= 0) return null;
-                const y1 = y(acc + v);
-                const y0 = y(acc);
-                acc += v;
-                return <rect key={r.id} x={x0} y={y1} width={w} height={Math.max(0.5, y0 - y1)} fill={r.color} rx={Math.min(2, w / 3)} />;
-              })}
+            <g key={si}>
+              <g opacity={s.st === 'g' ? 0.6 : 1}>{measured}</g>
+              <g>{guessed}</g>
             </g>
           );
         })}
@@ -424,6 +504,10 @@ function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start:
         <span>
           <i className="heat-legend-est" />
           afgeleid uit metingen eerder en later in dat uur
+        </span>
+        <span>
+          <i className="heat-legend-estim" />
+          geschat voor kwartieren zonder meting
         </span>
         <span>
           <i className="heat-legend-gap" />
@@ -476,9 +560,24 @@ function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start:
             {' '}
             Adax meldt voor 04:00 tot 04:00 samen <strong>{fmt.kwh(adaxDay.wh / 1000)}</strong>; onze kwartieren dekken daarvan <strong>{fmt.kwh(ours.wh / 1000)}</strong> (
             {adaxDay.wh > 0 ? Math.round((ours.wh / adaxDay.wh) * 100) : 100}%). Het verschil valt in kwartieren die we niet gemeten hebben.
+            {ours.est > 0 && (
+              <>
+                {' '}
+                Gemeten plus geschat komt op <strong>{fmt.kwh((ours.measured + ours.est) / 1000)}</strong>.
+              </>
+            )}
           </>
         ) : (
           ' Het dagtotaal van Adax is voor deze dag nog niet beschikbaar of niet meer op te halen (Adax geeft alleen de laatste zeven dagen).'
+        )}
+        {sel.estQ > 0 && (
+          <>
+            {' '}
+            Voor {sel.estQ} kwartieren is een <strong>schatting</strong> toegevoegd ({fmt.kwh(sel.est)}), gestreept en los van de metingen.{' '}
+            {estKinds.has('d') && 'Die verdeelt wat Adax voor de dag meer meldt dan we gemeten hebben over de ontbrekende kwartieren, volgens het gebruikelijke dagverloop van die radiator. '}
+            {estKinds.has('p') && 'Waar Adax geen dagtotaal geeft, volgt de schatting het gebruikelijke dagverloop op het niveau van de gemeten kwartieren van die dag. '}
+            Het is een inschatting van wat logisch zou zijn, geen meting.
+          </>
         )}
       </p>
 
@@ -493,10 +592,13 @@ function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start:
               role="radio"
               aria-checked={d.key === sel.key}
               className={`${d.key === sel.key ? 'active' : ''} ${thin ? 'thin' : ''}`}
-              title={`${dayName(d.key, { weekday: 'short', day: 'numeric', month: 'short' })}: ${fmt.kwh(d.kwh)} gemeten, ${d.known} van ${d.expected} kwartieren`}
+              title={`${dayName(d.key, { weekday: 'short', day: 'numeric', month: 'short' })}: ${fmt.kwh(d.kwh)} gemeten${d.est > 0 ? `, plus ${fmt.kwh(d.est)} geschat` : ''}, ${d.known} van ${d.expected} kwartieren`}
               onClick={() => setPicked(d.key)}
             >
-              <i style={{ height: `${Math.max(4, (d.kwh / dayMax) * 100)}%` }} />
+              <i
+                className={d.est > 0 ? 'with-est' : undefined}
+                style={{ height: `${Math.max(4, ((d.kwh + d.est) / dayMax) * 100)}%`, ['--m' as string]: `${d.kwh + d.est > 0 ? (d.kwh / (d.kwh + d.est)) * 100 : 100}%` }}
+              />
               <span>
                 {da}
                 {(da === 1 || idx === 0) && <em>{MONTHS[mo - 1]}</em>}
@@ -505,7 +607,9 @@ function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start:
           );
         })}
       </div>
-      <p className="hint">Een lichte kolom is een dag waarvan we minder dan de helft van de kwartieren hebben: het echte verbruik was daar hoger.</p>
+      <p className="hint">
+        Een lichte kolom is een dag waarvan we minder dan de helft van de kwartieren hebben: het echte verbruik was daar hoger. Het gestreepte stuk bovenop een kolom is geschat.
+      </p>
     </Card>
   );
 }
@@ -534,21 +638,23 @@ function MinuteChart({ dayKey, live, rooms, hourMarks, dims }: { dayKey: string;
     const sums = new Array<number>(data.n).fill(0);
     let wh = 0;
     let whP1 = 0;
+    let whE = 0;
     for (const r of data.rooms) {
       for (let i = 0; i < data.n; i++) {
         const v = r.w[i];
         if (v !== null && v !== undefined) {
           sums[i] += v;
           if (r.src[i] === 'p') whP1 += v / 60;
+          else if (r.src[i] === 'e') whE += v / 60;
           else wh += v / 60;
         }
       }
     }
-    return { data, colorOf, sums, wh, whP1 };
+    return { data, colorOf, sums, wh, whP1, whE };
   }, [data, dayKey, rooms]);
 
   if (!model) return <p className="hint">{error ?? 'Minuutverloop ophalen…'}</p>;
-  const { data: d, colorOf, sums, wh, whP1 } = model;
+  const { data: d, colorOf, sums, wh, whP1, whE } = model;
   const n = d.n;
   const nowMin = (now - d.from) / 60_000;
   const peakW = Math.max(...sums, 100);
@@ -604,11 +710,13 @@ function MinuteChart({ dayKey, live, rooms, hourMarks, dims }: { dayKey: string;
           <>
             <strong>{clockAt(hi)}</strong> ·{' '}
             {d.rooms.map((r) => `${r.naam} ${r.w[hi] === null || r.w[hi] === undefined ? '–' : `${Math.round(r.w[hi] as number)} W`}`).join(' · ')}
+            {d.rooms.some((r) => r.src[hi] === 'e') && ' · geschat, niet gemeten'}
             {d.rooms.some((r) => r.src[hi] === 'a') && ' · deels gelijkmatig verdeeld'}
           </>
         ) : (
           <>
-            <strong>{fmt.kwh(wh / 1000)}</strong> volgens Adax{whP1 > 0 ? `, plus ${fmt.kwh(whP1 / 1000)} alleen uit P1 geschat` : ''} · piek {fmtKw(sums[peakI] / 1000)} om {clockAt(peakI)}
+            <strong>{fmt.kwh(wh / 1000)}</strong> volgens Adax{whE > 0 ? `, plus ${fmt.kwh(whE / 1000)} geschat voor kwartieren zonder meting` : ''}
+            {whP1 > 0 ? `, plus ${fmt.kwh(whP1 / 1000)} alleen uit P1 geschat` : ''} · piek {fmtKw(sums[peakI] / 1000)} om {clockAt(peakI)}
           </>
         )}
       </div>
@@ -617,6 +725,7 @@ function MinuteChart({ dayKey, live, rooms, hourMarks, dims }: { dayKey: string;
           <pattern id="heat-gap" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <line x1="0" y1="0" x2="0" y2="6" stroke="var(--text-muted)" strokeWidth="1.2" strokeOpacity="0.45" />
           </pattern>
+          <EstPatterns rooms={rooms} />
         </defs>
         {ticks.map((t) => (
           <g key={t}>
@@ -636,7 +745,7 @@ function MinuteChart({ dayKey, live, rooms, hourMarks, dims }: { dayKey: string;
         ))}
         {[...paths].map(([key, dd]) => {
           const [rid, src] = key.split('|');
-          return <path key={key} d={dd} fill={colorOf.get(rid) ?? 'var(--series-1)'} opacity={SRC_OPACITY[src] ?? 1} />;
+          return <path key={key} d={dd} fill={src === 'e' ? `url(#heat-est-${rid})` : (colorOf.get(rid) ?? 'var(--series-1)')} opacity={SRC_OPACITY[src] ?? 1} />;
         })}
         {hi !== null && <rect x={x(hi)} y={PAD.t} width={Math.max(1.5, bw)} height={H - PAD.t - PAD.b} className="heat-cursor" />}
       </svg>
@@ -650,6 +759,10 @@ function MinuteChart({ dayKey, live, rooms, hourMarks, dims }: { dayKey: string;
         <span>
           <i className="heat-legend-est" />
           vervaagd: gelijkmatig over het kwartier verdeeld of alleen uit P1 geschat
+        </span>
+        <span>
+          <i className="heat-legend-estim" />
+          gestreept: geschat voor kwartieren zonder meting
         </span>
         <span>
           <i className="heat-legend-gap" />
@@ -715,7 +828,7 @@ function PatternCard({ m }: { m: Model }) {
   return (
     <Card
       title="Wanneer staat de verwarming aan?"
-      subtitle="Elke kolom is een dag, elke rij een uur. Hoe donkerder, hoe meer vermogen. Een leeg vakje is niet gemeten."
+      subtitle="Elke kolom is een dag, elke rij een uur. Hoe donkerder, hoe meer vermogen. Een leeg vakje is niet gemeten; schattingen doen hier niet mee."
       actions={
         <div className="year-chips" role="radiogroup" aria-label="Ruimte">
           {[{ id: 'alle', naam: 'Alle ruimtes' }, ...m.rooms].map((r) => (
@@ -857,7 +970,7 @@ function AverageDayCard({ m }: { m: Model }) {
         ))}
       </div>
       <p className="hint">
-        Gemiddeld {fmt.kwh(stats.total)} per dag, over {days.length} dagen. Dit zijn de gemeten kwartieren; kwartieren zonder meting tellen niet mee, dus het echte
+        Gemiddeld {fmt.kwh(stats.total)} per dag, over {days.length} dagen. Dit zijn alleen de gemeten kwartieren; kwartieren zonder meting en schattingen tellen niet mee, dus het echte
         dagverbruik ligt iets hoger. Het goede dagtotaal staat in de kaart bovenaan.
       </p>
     </Card>

@@ -1,6 +1,7 @@
 import { appendFile, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DATA_DIR, readJson, writeJson } from './cache.ts';
+import { estimateGaps } from './adaxestimate.ts';
 
 /*
  * Adax Wi-Fi radiatoren via de Remote Client API (cloud).
@@ -268,6 +269,10 @@ export interface AdaxQuarters {
     wh: Array<number | null>;
     /** per kwartier één teken: m = gemeten, g = afgeleid uit een meting eerder en later in hetzelfde uur, - = niet bekend */
     st: string;
+    /** Wh in dat kwartier als schatting, alleen waar wh null is en er genoeg is om op te baseren; los van de metingen */
+    est: Array<number | null>;
+    /** per kwartier één teken: d = schatting uit het dagtotaal van Adax, p = schatting uit het gebruikelijke dagverloop, - = geen schatting */
+    es: string;
     /** gemiddelde kamertemperatuur en ingestelde temperatuur (°C) in dat kwartier, null = geen meting */
     temp: Array<number | null>;
     doel: Array<number | null>;
@@ -419,7 +424,21 @@ async function readQuarters(): Promise<AdaxQuarters> {
         }
       }
     }
-    outRooms.push({ id, naam: room.naam, wh, st: st.join(''), temp, doel });
+    outRooms.push({ id, naam: room.naam, wh, st: st.join(''), est: [], es: '', temp, doel });
+  }
+  const stored = await readJson<Stored>(STORE);
+  const estimates = estimateGaps({
+    from: firstQuarter * QUARTER,
+    n,
+    currentQuarter: lastQuarter * QUARTER,
+    rooms: outRooms.map((r) => ({ id: r.id, wh: r.wh })),
+    dayTotals: new Map(Object.entries(stored?.rooms ?? {}).map(([id, r]) => [id, Object.entries(r.uren).map(([t, v]) => [Number(t), v] as [number, number])])),
+    totalsAt: stored?.lastSync ? Date.parse(stored.lastSync) : null,
+  });
+  for (const r of outRooms) {
+    const e = estimates.get(r.id);
+    r.est = e?.est ?? new Array(n).fill(null);
+    r.es = e?.es ?? '-'.repeat(n);
   }
   return { configured: configured(), from: firstQuarter * QUARTER, n, lastSample: last || null, rooms: outRooms };
 }

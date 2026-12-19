@@ -96,6 +96,10 @@
   background: var(--text-muted);
   opacity: 0.45;
 }
+.heat-legend-estim {
+  background: repeating-linear-gradient(45deg, var(--text-secondary) 0 2px, transparent 2px 4px);
+  border: 1px solid var(--border);
+}
 .heat-legend-gap {
   background: repeating-linear-gradient(45deg, transparent 0 2px, color-mix(in srgb, var(--text-muted) 55%, transparent) 2px 3px);
   border: 1px solid var(--border);
@@ -105,6 +109,32 @@
 }
 .day-strip button.thin i {
   opacity: 0.45;
+}
+/* een dag met een schatting: de hele kolom gestreept, het gemeten deel (--m) bovenop de bodem in volle kleur */
+.day-strip button i.with-est {
+  position: relative;
+  background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--sun) 60%, transparent) 0 2px, transparent 2px 4px);
+  outline: 1px solid color-mix(in srgb, var(--sun) 35%, transparent);
+  outline-offset: -1px;
+}
+.day-strip button i.with-est::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--m, 100%);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--sun) 45%, var(--sun-empty));
+}
+.day-strip button:hover i.with-est::after {
+  background: var(--sun);
+}
+.day-strip button.active i.with-est {
+  background: repeating-linear-gradient(45deg, var(--sun) 0 2px, transparent 2px 4px);
+}
+.day-strip button.active i.with-est::after {
+  background: linear-gradient(180deg, var(--sun), var(--sun-deep));
 }
 
 .heat-grid {

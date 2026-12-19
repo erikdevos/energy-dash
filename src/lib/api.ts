@@ -259,6 +259,10 @@ export interface AdaxQuartersData {
     wh: Array<number | null>;
     /** per kwartier één teken: m = gemeten, g = afgeleid uit een meting eerder en later in hetzelfde uur, - = niet bekend */
     st: string;
+    /** Wh in dat kwartier als schatting, alleen waar wh null is; los van de metingen */
+    est: Array<number | null>;
+    /** per kwartier één teken: d = schatting uit het dagtotaal van Adax, p = schatting uit het gebruikelijke dagverloop, - = geen schatting */
+    es: string;
     /** gemiddelde kamertemperatuur en ingestelde temperatuur (°C) in dat kwartier, null = geen meting */
     temp: Array<number | null>;
     doel: Array<number | null>;
@@ -281,7 +285,7 @@ export interface AdaxMinutesData {
     timing: boolean;
     /** gemiddeld vermogen (W) per minuut; null = niet bekend */
     w: Array<number | null>;
-    /** per minuut één teken: f = hoeveelheid Adax en moment P1, a = Adax gelijkmatig over het kwartier, p = alleen P1 (schatting), - = niet bekend */
+    /** per minuut één teken: f = hoeveelheid Adax en moment P1, a = Adax gelijkmatig over het kwartier, e = geschat (kwartier zonder meting), p = alleen P1 (schatting), - = niet bekend */
     src: string;
   }>;
 }
