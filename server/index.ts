@@ -6,6 +6,7 @@ import { getPricesToday, getPriceRolling, getPriceYear, ROLLING_YEAR } from './p
 import { getWeatherRolling, getWeatherYear } from './pvgis.ts';
 import { chargee } from './chargee.ts';
 import { adax } from './adax.ts';
+import { getAdaxMinutes } from './adaxminute.ts';
 import { getWeather } from './weather.ts';
 import { readApparaten, saveApparaten } from './apparaten.ts';
 import { connect as solarConnect, getSolar, getSolarDays, getSolarQuarters } from './solaredge.ts';
@@ -126,6 +127,10 @@ const server = createServer(async (req, res) => {
         return json(res, 200, await adax.read());
       case '/api/adax/kwartieren':
         return json(res, 200, await adax.quarters());
+      case '/api/adax/minuten': {
+        const minutes = await getAdaxMinutes(q.get('d') ?? '');
+        return minutes ? json(res, 200, minutes) : json(res, 400, { error: 'geef een dag op als d=jjjj-mm-dd' });
+      }
       case '/api/weather': {
         const from = num(q.get('from'), Date.now() - 14 * 86_400_000, 0, Date.now());
         return json(res, 200, (await getWeather(from)) ?? { t: [], tempC: [], rad: [] });

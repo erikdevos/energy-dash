@@ -1,6 +1,7 @@
 import type {
   Aanbieding,
   AdaxData,
+  AdaxMinutesData,
   AdaxQuartersData,
   Api,
   ApparatenData,
@@ -332,6 +333,35 @@ function adaxQuarters(): AdaxQuartersData {
   return { configured: true, from: firstQ * QUARTER, n, lastSample: now - 4 * 60_000, rooms };
 }
 
+/** Minuutverloop van de verzonnen radiatoren: de energie van elk kwartier als pulsen van een radiator van 1 kW. */
+function adaxMinutes(dayKey: string): AdaxMinutesData {
+  const [y, mo, d] = dayKey.split('-').map(Number);
+  const start = dayStart(Date.UTC(y, mo - 1, d, 12));
+  const end = dayStart(start + 26 * HOUR);
+  const n = Math.round((end - start) / 60_000);
+  const now = Date.now();
+  const RATED = 1000;
+  const rooms = KAMERS.map((k, ki) => {
+    const w: Array<number | null> = new Array(n).fill(null);
+    const src: string[] = new Array(n).fill('-');
+    for (let qm = 0; qm < n; qm += 15) {
+      const q = Math.floor((start + qm * 60_000) / QUARTER);
+      if (q * QUARTER >= now || hash01(Math.floor(q / 12), ki + 3) < 0.08) continue;
+      const wh = quarter(q).heatW * 0.25 * k.aandeel * (0.85 + 0.3 * hash01(q, ki));
+      const on = Math.min(15, Math.round((wh / RATED) * 60));
+      const phase = Math.floor(hash01(q, 70 + ki) * 15);
+      for (let j = 0; j < Math.min(15, n - qm); j++) {
+        // de eerste kamer volgt de P1-pulsen (f), de andere worden gelijkmatig verdeeld (a)
+        const isOn = ((j + phase) % 15) < on;
+        w[qm + j] = ki === 0 ? (isOn ? RATED : 0) : Math.round(wh * 4);
+        src[qm + j] = ki === 0 ? 'f' : 'a';
+      }
+    }
+    return { id: k.id, naam: k.naam, fase: ki === 0 ? 1 : 3, r: ki === 0 ? 0.78 : 0.35, timing: ki === 0, w, src: src.join('') };
+  });
+  return { d: dayKey, from: start, n, rooms };
+}
+
 // ---------- prijzen van vandaag, aanbieding, apparaten ----------
 
 function pricesToday() {
@@ -470,5 +500,6 @@ export const demoApi: Api = {
   },
   adax: () => tick(adax()),
   adaxQuarters: () => tick(adaxQuarters()),
+  adaxMinutes: (d) => tick(adaxMinutes(d)),
   pricesToday: () => tick(pricesToday()),
 };

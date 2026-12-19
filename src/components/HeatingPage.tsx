@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { api, type AdaxData, type AdaxQuartersData } from '../lib/api';
+import { api, type AdaxData, type AdaxMinutesData, type AdaxQuartersData } from '../lib/api';
 import { useNow, usePoll } from '../lib/usePoll';
 import { Card } from './Card';
 import { StackedColumns } from './charts/StackedColumns';
@@ -233,7 +233,7 @@ interface Slot {
 function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start: number; wh: number }> }) {
   const days = useMemo(() => m.days.filter((d) => d.known > 0), [m]);
   const [picked, setPicked] = useState<string | null>(null);
-  const [mode, setMode] = useState<'kwartier' | 'uur'>('kwartier');
+  const [mode, setMode] = useState<'minuut' | 'kwartier' | 'uur'>('kwartier');
   const [hover, setHover] = useState<number | null>(null);
   const sel = days.find((d) => d.key === picked) ?? days[days.length - 1];
 
@@ -332,17 +332,27 @@ function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start:
   return (
     <Card
       title="Een dag onder de loep"
-      subtitle="Het gemiddelde vermogen per kwartier of per uur, met de kamertemperatuur eronder. Kies hieronder een dag."
+      subtitle="Het gemiddelde vermogen per minuut, kwartier of uur, met de kamertemperatuur eronder. Kies hieronder een dag."
       actions={
         <div className="year-chips" role="radiogroup" aria-label="Detailniveau">
-          {(['kwartier', 'uur'] as const).map((k) => (
+          {(['minuut', 'kwartier', 'uur'] as const).map((k) => (
             <button key={k} type="button" role="radio" aria-checked={mode === k} className={mode === k ? 'active' : ''} onClick={() => setMode(k)}>
-              {k === 'kwartier' ? 'Per kwartier' : 'Per uur'}
+              {k === 'minuut' ? 'Per minuut' : k === 'kwartier' ? 'Per kwartier' : 'Per uur'}
             </button>
           ))}
         </div>
       }
     >
+      {mode === 'minuut' ? (
+        <MinuteChart
+          dayKey={sel.key}
+          live={sel.b > m.nowIdx}
+          rooms={m.rooms}
+          hourMarks={hourLabels.map((l) => ({ h: l.h, min: l.qi * 15 }))}
+          dims={{ W, H, PAD }}
+        />
+      ) : (
+        <>
       <div className="solar-readout" aria-live="polite">
         {hs ? (
           <>
@@ -420,6 +430,8 @@ function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start:
           niet gemeten
         </span>
       </div>
+        </>
+      )}
 
       {hasTemp ? (
         <>
@@ -495,6 +507,168 @@ function DayCard({ m, adaxTotals }: { m: Model; adaxTotals: Map<string, { start:
       </div>
       <p className="hint">Een lichte kolom is een dag waarvan we minder dan de helft van de kwartieren hebben: het echte verbruik was daar hoger.</p>
     </Card>
+  );
+}
+
+/* ---------- minuutverloop: Adax-teller voor de hoeveelheid, P1 voor het moment ---------- */
+
+interface MinuteDims {
+  W: number;
+  H: number;
+  PAD: { l: number; r: number; t: number; b: number };
+}
+
+const SRC_OPACITY: Record<string, number> = { f: 1, a: 0.55, p: 0.35 };
+
+function MinuteChart({ dayKey, live, rooms, hourMarks, dims }: { dayKey: string; live: boolean; rooms: RoomData[]; hourMarks: Array<{ h: number; min: number }>; dims: MinuteDims }) {
+  const fetchMin = useCallback(() => api.adaxMinutes(dayKey), [dayKey]);
+  const { data, error } = usePoll<AdaxMinutesData>(fetchMin, live ? 60_000 : 10 * 60_000);
+  const now = useNow(60_000);
+  const [hover, setHover] = useState<number | null>(null);
+  const { W, H, PAD } = dims;
+  const plotW = W - PAD.l - PAD.r;
+
+  const model = useMemo(() => {
+    if (!data || data.d !== dayKey) return null;
+    const colorOf = new Map(rooms.map((r) => [r.id, r.color]));
+    const sums = new Array<number>(data.n).fill(0);
+    let wh = 0;
+    let whP1 = 0;
+    for (const r of data.rooms) {
+      for (let i = 0; i < data.n; i++) {
+        const v = r.w[i];
+        if (v !== null && v !== undefined) {
+          sums[i] += v;
+          if (r.src[i] === 'p') whP1 += v / 60;
+          else wh += v / 60;
+        }
+      }
+    }
+    return { data, colorOf, sums, wh, whP1 };
+  }, [data, dayKey, rooms]);
+
+  if (!model) return <p className="hint">{error ?? 'Minuutverloop ophalen…'}</p>;
+  const { data: d, colorOf, sums, wh, whP1 } = model;
+  const n = d.n;
+  const nowMin = (now - d.from) / 60_000;
+  const peakW = Math.max(...sums, 100);
+  const ticks = niceTicks(0, peakW / 1000, 3);
+  const top = ticks[ticks.length - 1];
+  const x = (min: number) => PAD.l + (min / n) * plotW;
+  const y = (kwv: number) => PAD.t + (1 - kwv / top) * (H - PAD.t - PAD.b);
+  const bw = Math.max(0.4, plotW / n);
+
+  // per kamer en per soort meting één pad: een rechthoek per minuut, gestapeld
+  const paths = new Map<string, string>();
+  const acc = new Array<number>(n).fill(0);
+  for (const r of d.rooms) {
+    for (let i = 0; i < n; i++) {
+      const v = r.w[i];
+      if (v === null || v === undefined || v <= 0) continue;
+      const lo = acc[i];
+      acc[i] += v / 1000;
+      const key = `${r.id}|${r.src[i]}`;
+      const y1 = y(acc[i]);
+      const hh = Math.max(0.5, y(lo) - y1);
+      paths.set(key, `${paths.get(key) ?? ''}M${x(i).toFixed(2)},${y1.toFixed(2)}h${bw.toFixed(2)}v${hh.toFixed(2)}h${(-bw).toFixed(2)}z`);
+    }
+  }
+  // minuten waarvan we niets weten (en die voorbij zijn)
+  const unknown = (i: number) => i < nowMin && d.rooms.every((r) => r.src[i] === '-');
+  const gaps: Array<[number, number]> = [];
+  for (let i = 0; i < n; ) {
+    if (unknown(i)) {
+      let j = i;
+      while (j < n && unknown(j)) j++;
+      gaps.push([i, j]);
+      i = j;
+    } else i++;
+  }
+
+  const hi = hover !== null ? Math.max(0, Math.min(n - 1, hover)) : null;
+  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const px = ((e.clientX - box.left) / box.width) * W;
+    setHover(Math.floor(((px - PAD.l) / plotW) * n));
+  };
+  const clockAt = (min: number) => clock(d.from + min * 60_000);
+  let peakI = 0;
+  sums.forEach((v, i) => {
+    if (v > sums[peakI]) peakI = i;
+  });
+
+  return (
+    <>
+      <div className="solar-readout" aria-live="polite">
+        {hi !== null ? (
+          <>
+            <strong>{clockAt(hi)}</strong> ·{' '}
+            {d.rooms.map((r) => `${r.naam} ${r.w[hi] === null || r.w[hi] === undefined ? '–' : `${Math.round(r.w[hi] as number)} W`}`).join(' · ')}
+            {d.rooms.some((r) => r.src[hi] === 'a') && ' · deels gelijkmatig verdeeld'}
+          </>
+        ) : (
+          <>
+            <strong>{fmt.kwh(wh / 1000)}</strong> volgens Adax{whP1 > 0 ? `, plus ${fmt.kwh(whP1 / 1000)} alleen uit P1 geschat` : ''} · piek {fmtKw(sums[peakI] / 1000)} om {clockAt(peakI)}
+          </>
+        )}
+      </div>
+      <svg className="heat-day" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Vermogen per minuut van de radiatoren op ${longDate(dayKey)}`} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+        <defs>
+          <pattern id="heat-gap" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" stroke="var(--text-muted)" strokeWidth="1.2" strokeOpacity="0.45" />
+          </pattern>
+        </defs>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} className="solar-grid" />
+            <text x={PAD.l - 8} y={y(t) + 4} textAnchor="end" className="solar-axis">
+              {t === top ? `${fmt.one(t)} kW` : fmt.one(t)}
+            </text>
+          </g>
+        ))}
+        {hourMarks.map((l) => (
+          <text key={l.h} x={x(l.min)} y={H - 8} textAnchor="middle" className="solar-axis">
+            {l.h}u
+          </text>
+        ))}
+        {gaps.map(([a, b]) => (
+          <rect key={a} x={x(a)} y={PAD.t} width={Math.max(1, x(b) - x(a))} height={H - PAD.t - PAD.b} fill="url(#heat-gap)" opacity="0.55" />
+        ))}
+        {[...paths].map(([key, dd]) => {
+          const [rid, src] = key.split('|');
+          return <path key={key} d={dd} fill={colorOf.get(rid) ?? 'var(--series-1)'} opacity={SRC_OPACITY[src] ?? 1} />;
+        })}
+        {hi !== null && <rect x={x(hi)} y={PAD.t} width={Math.max(1.5, bw)} height={H - PAD.t - PAD.b} className="heat-cursor" />}
+      </svg>
+      <div className="heat-legend" aria-hidden="true">
+        {rooms.map((r) => (
+          <span key={r.id}>
+            <i style={{ background: r.color }} />
+            {r.naam}
+          </span>
+        ))}
+        <span>
+          <i className="heat-legend-est" />
+          vervaagd: gelijkmatig over het kwartier verdeeld of alleen uit P1 geschat
+        </span>
+        <span>
+          <i className="heat-legend-gap" />
+          niet gemeten
+        </span>
+      </div>
+      <p className="hint">
+        Zo is dit opgebouwd: de Adax-teller bepaalt hoeveel energie een radiator in elk kwartier gebruikte, en de P1-meter laat zien in welke minuten die energie werd afgenomen. Elk kwartier klopt dus met
+        Adax; het moment komt van P1.{' '}
+        {d.rooms
+          .map((r) =>
+            r.timing
+              ? `${r.naam}: moment van P1, fase L${r.fase} (correlatie ${(r.r ?? 0).toFixed(2).replace('.', ',')}).`
+              : `${r.naam}: gelijkmatig verdeeld${r.fase !== null && r.r !== null ? `, want fase L${r.fase} past er te weinig bij (correlatie ${r.r.toFixed(2).replace('.', ',')})` : ', want P1 heeft er te weinig minuten van'}.`,
+          )
+          .join(' ')}{' '}
+        Een radiator deelt zijn fase met andere apparaten, dus een puls kan soms een minuut verschuiven.
+      </p>
+    </>
   );
 }
 

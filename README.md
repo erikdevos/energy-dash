@@ -123,6 +123,7 @@ De tab Verwarming laat het verbruik van je Adax-radiatoren per kwartier of per u
 - Elke meting blijft bewaard in `data/adax/uur.json`; kamertemperatuur en ingestelde temperatuur komen bij elke verandering, en anders om de vijf minuten, in `data/adax/klimaat/jjjj-mm.jsonl`.
 - Een kwartier waarvan we geen meting hebben blijft een gat. De pagina legt de dagtotalen van Adax naast wat de kwartieren optellen, zodat zichtbaar is wat ontbreekt.
 - Het dashboard moet minstens één keer per week draaien, anders valt een dag uit het zevendagenvenster van Adax.
+- Per minuut (de knop "Per minuut" bij "Een dag onder de loep", via `/api/adax/minuten?d=jjjj-mm-dd`) combineren we twee bronnen: de Adax-teller bepaalt de hoeveelheid energie per kwartier, de P1-minuutdata (`data/p1/minuut/`) bepaalt in welke minuten die werd afgenomen. Per radiator zoeken we zelf de P1-fase die het best bij de teller past; alleen bij een correlatie van minstens 0,5 op kwartierniveau gebruiken we de timing van P1, anders verdelen we het kwartier gelijkmatig. Elk kwartier klopt zo met Adax. Kwartieren zonder Adax-meting maar met P1 worden als schatting getoond.
 
 ### Jaarnota's
 

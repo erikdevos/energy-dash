@@ -67,6 +67,7 @@ const realApi = {
   },
   adax: () => get<AdaxData>('/api/adax'),
   adaxQuarters: () => get<AdaxQuartersData>('/api/adax/kwartieren'),
+  adaxMinutes: (d: string) => get<AdaxMinutesData>(`/api/adax/minuten?d=${encodeURIComponent(d)}`),
   pricesToday: () => get<{ prices: Array<{ t: string; price: number }> }>('/api/prices/today'),
 };
 
@@ -261,6 +262,27 @@ export interface AdaxQuartersData {
     /** gemiddelde kamertemperatuur en ingestelde temperatuur (°C) in dat kwartier, null = geen meting */
     temp: Array<number | null>;
     doel: Array<number | null>;
+  }>;
+}
+
+/** Minuutverloop van de radiatoren op één lokale dag: de hoeveelheid van de Adax-teller, het moment van de P1-meter. */
+export interface AdaxMinutesData {
+  /** lokale dag (jjjj-mm-dd), begin van die dag (ms, UTC) en aantal minuten (1380, 1440 of 1500 bij zomer- of wintertijd) */
+  d: string;
+  from: number;
+  n: number;
+  rooms: Array<{
+    id: string;
+    naam: string;
+    /** P1-fase (1 tot 3) waar de radiator het best bij past en de correlatie op kwartierniveau, null als dat niet te bepalen is */
+    fase: number | null;
+    r: number | null;
+    /** is de timing van P1 gebruikt voor deze ruimte */
+    timing: boolean;
+    /** gemiddeld vermogen (W) per minuut; null = niet bekend */
+    w: Array<number | null>;
+    /** per minuut één teken: f = hoeveelheid Adax en moment P1, a = Adax gelijkmatig over het kwartier, p = alleen P1 (schatting), - = niet bekend */
+    src: string;
   }>;
 }
 
