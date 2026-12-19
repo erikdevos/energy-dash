@@ -14,6 +14,7 @@ import { DemoBadge } from './components/DemoBadge';
 import { isDemo } from './lib/mode';
 import { SolarCard } from './components/SolarCard';
 import { SolarPage } from './components/SolarPage';
+import { WhereCard } from './components/WhereCard';
 import { HeatingPage } from './components/HeatingPage';
 import { computeGoal } from './model/goal';
 import { AppliancesTab } from './components/AppliancesTab';
@@ -637,6 +638,7 @@ export default function App() {
 
           {tab === 'verbruik' && (
             <>
+              <WhereCard />
               <ConsumptionChart outcome={outcome} pricePerKwh={pricePerKwh} pelletPrijsPerKg={(deferred ?? scenario).verbruik.pellet.prijsPerKg} />
               <div className="span-2">
                 <MonthlyChart outcome={outcome} measured={measured} defaultYear={target?.monthly?.year} />
