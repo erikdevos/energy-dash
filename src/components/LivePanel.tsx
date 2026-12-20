@@ -8,7 +8,8 @@ import { fmt } from './charts/scale';
 import { FLOW_SERIES } from './charts/series';
 import { Rich } from './Rich';
 
-const kw = (w: number) => `${fmt.one(w / 1000)} kW`;
+// Onder 1 kW is het gedetailleerder om in watt te tonen (300 W), daarboven in kW (1,4 kW).
+const kw = (w: number) => (Math.abs(w) < 1000 ? `${fmt.int(w)} W` : `${fmt.one(w / 1000)} kW`);
 
 /** Periode van de meetgrafiek: aantal dagen terug en vakgrootte in minuten (15 = kwartier, 60 = uur, 1440 = dag). */
 const RANGES = {
@@ -46,14 +47,9 @@ interface Props {
   live: { data: LiveReading | null; error: string | null };
   /** werkdagen: vanaf dit (lokale) uur geldt het daltarief */
   dalVanafUur: number;
-  /** eindstanden van de laatste jaarnota, om het lopende notajaar te tonen */
-  sinceNota?: {
-    sinds: string;
-    meter: { leveringNormaal: number; leveringDal: number; terugleveringNormaal: number; terugleveringDal: number };
-  };
 }
 
-export function LivePanel({ live, sinceNota, dalVanafUur }: Props) {
+export function LivePanel({ live, dalVanafUur }: Props) {
   const [range, setRange] = useState<Range>('48u');
   const { days, res } = RANGES[range];
   const fetchHistory = useCallback(() => api.history(days, res), [days, res]);
@@ -94,15 +90,6 @@ export function LivePanel({ live, sinceNota, dalVanafUur }: Props) {
     sinceToday && sinceToday.getHours() * 60 + sinceToday.getMinutes() > 30
       ? `sinds ${sinceToday.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}`
       : 'vandaag';
-  // DSMR in Nederland: tarief 1 = dal, tarief 2 = normaal. Alleen zinvol bij de echte meter.
-  const since =
-    r && mode === 'live' && sinceNota
-      ? {
-          imp: r.meter.importT1 - sinceNota.meter.leveringDal + r.meter.importT2 - sinceNota.meter.leveringNormaal,
-          exp: r.meter.exportT1 - sinceNota.meter.terugleveringDal + r.meter.exportT2 - sinceNota.meter.terugleveringNormaal,
-          label: new Date(sinceNota.sinds).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }),
-        }
-      : null;
   // Concreet advies op basis van wat de meter nu ziet.
   const topPhase = r?.phases?.reduce((a, b) => (b.importW > a.importW ? b : a));
   const advice = !r
@@ -173,33 +160,6 @@ export function LivePanel({ live, sinceNota, dalVanafUur }: Props) {
             <span className="k">Teruggeleverd {todayLabel}</span>
             <span className="v">{r ? fmt.kwh(r.today.exp) : '-'}</span>
           </div>
-          {since ? (
-            <>
-              <div>
-                <span className="k">Afgenomen sinds jaarnota ({since.label})</span>
-                <span className="v">{fmt.kwh(since.imp)}</span>
-              </div>
-              <div>
-                <span className="k">Teruggeleverd sinds jaarnota</span>
-                <span className="v">{fmt.kwh(since.exp)}</span>
-              </div>
-              <div>
-                <span className="k">Netto tot nu toe</span>
-                <span className="v">{since.exp >= since.imp ? `${fmt.kwh(since.exp - since.imp)} terug` : `${fmt.kwh(since.imp - since.exp)} afname`}</span>
-              </div>
-            </>
-          ) : (
-            <>
-              <div>
-                <span className="k">Meterstand afname (dal + normaal)</span>
-                <span className="v small">{r ? fmt.kwh(r.meter.importT1 + r.meter.importT2) : '-'}</span>
-              </div>
-              <div>
-                <span className="k">Meterstand teruglevering</span>
-                <span className="v small">{r ? fmt.kwh(r.meter.exportT1 + r.meter.exportT2) : '-'}</span>
-              </div>
-            </>
-          )}
         </div>
       </div>
       <div className="history-head">

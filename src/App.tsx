@@ -426,11 +426,6 @@ export default function App() {
     update((s) => withHousehold(s, next));
   };
 
-  const sinceNota = useMemo(() => {
-    const last = notas?.notas[notas.notas.length - 1];
-    return last?.meterstandenEind ? { sinds: last.periode.tot, meter: last.meterstandenEind } : undefined;
-  }, [notas]);
-
   // Eindnota van het lopende contract: gemeten meterstanden + model voor de rest van de periode (status quo).
   const settlement = useMemo(() => {
     const last = notas?.notas[notas.notas.length - 1];
@@ -615,7 +610,7 @@ export default function App() {
 
           {tab === 'nu' && (
             <>
-              <LivePanel live={live} sinceNota={sinceNota} dalVanafUur={startpunt.belasting.dalVanafUur} />
+              <LivePanel live={live} dalVanafUur={startpunt.belasting.dalVanafUur} />
               <SolarCard live={live} maanden={maanden} kwp={(startpunt.zon.panelen * startpunt.zon.wpPerPaneel) / 1000} onTab={setTab} />
               <PricesToday
                 opslag={presetMap.dyn2027?.apply(startpunt).contract.opslag ?? 0.018}
