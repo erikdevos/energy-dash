@@ -2,11 +2,12 @@ import { createServer, type ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { DATA_DIR, ROOT, readJson } from './cache.ts';
-import { getPricesToday, getPriceRolling, getPriceYear, ROLLING_YEAR } from './prices.ts';
+import { getPriceHours, getPricesToday, getPriceRolling, getPriceYear, ROLLING_YEAR } from './prices.ts';
 import { getWeatherRolling, getWeatherYear } from './pvgis.ts';
 import { chargee } from './chargee.ts';
 import { adax } from './adax.ts';
 import { dryer } from './electrolux.ts';
+import { battery } from './indevolt.ts';
 import { getAdaxMinutes } from './adaxminute.ts';
 import { getWeather } from './weather.ts';
 import { readApparaten, saveApparaten } from './apparaten.ts';
@@ -79,6 +80,8 @@ const server = createServer(async (req, res) => {
       }
       case '/api/prices/today':
         return json(res, 200, { unit: 'EUR/kWh excl. BTW', prices: await getPricesToday() });
+      case '/api/prices/uren':
+        return json(res, 200, { prices: await getPriceHours(num(q.get('from'), Date.now() - 30 * 86_400_000, 0, Date.now())) });
       case '/api/pv': {
         const pv = {
           lat: num(q.get('lat'), 52.09, 50.7, 53.6),
@@ -128,6 +131,8 @@ const server = createServer(async (req, res) => {
         return json(res, 200, await adax.read());
       case '/api/droger':
         return json(res, 200, await dryer.read());
+      case '/api/batterij':
+        return json(res, 200, await battery.read());
       case '/api/adax/kwartieren':
         return json(res, 200, await adax.quarters());
       case '/api/adax/minuten': {
@@ -193,6 +198,8 @@ server.listen(PORT, HOST, () => {
   console.log(`energy-dash API op http://localhost:${PORT} (Chargee: ${chargee.describe()})`);
   adax.start();
   dryer.start();
+  battery.start();
+  if (battery.configured()) console.log('Thuisbatterij: metingen worden bewaard in data/indevolt/ (alleen lezen).');
   if (dryer.configured()) console.log('Droger: status en beurten worden bewaard in data/electrolux/.');
   if (adax.configured()) console.log('Adax: verbruik per radiator wordt opgehaald en bewaard in data/adax/.');
   void chargee.startCollector().then(() => {

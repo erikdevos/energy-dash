@@ -40,6 +40,7 @@ De onderdelen staan in een zijbalk (op een telefoon als scrollbare navigatie). L
 - **Doel 2027:** van de extra kosten na de saldering naar zo weinig mogelijk, met batterijen en de volgorde van maatregelen.
 - **Nu:** live meter met vermogen per fase en advies, de verwachte eindnota, de stroomprijzen van vandaag en morgen, en "Slim inplannen" (beste starttijd voor vaatwasser, wasmachine en droger, als percentage goedkoper).
 - **Verbruik:** verbruik per onderdeel per maand met een periodekeuze (ook over de jaarwisseling), als kolommen of treemap, model tegen meting per maand en het dagbeeld per uur.
+- **Thuisbatterij:** lading, laden en leveren van de Indevolt, met het verloop per kwartier en de totalen per dag. Zonder koppeling staat er een duidelijk aangeduid voorbeeld.
 - **Scenario's:** de speeltuin met alle schuifjes, contractvergelijking en bewaarde scenario's.
 - **Leveranciers:** contracten en aanbieders voor na de saldering.
 - **Apparaten:** wat elk apparaat verbruikt, op welke fase(s) het hangt, dagbalans en Adax-metingen; de lijst ook als treemap.
@@ -57,7 +58,7 @@ Open http://localhost:5173. `npm run dev` start twee processen: de API-server (p
 ## Demo-modus
 
 Zonder eigen data toont het dashboard vanzelf een demo: een verzonnen huishouden, met een klein "demo"-label naast de naam in de zijbalk (met uitleg in de tooltip). Dat gebeurt als
-de server geen eigen data vindt (geen `CHARGEE_HOST`, `ADAX_CLIENT_ID` of `SOLAREDGE_CLIENT_ID` in `.env`, en geen `data/jaarnotas.json`,
+de server geen eigen data vindt (geen `CHARGEE_HOST`, `ADAX_CLIENT_ID`, `SOLAREDGE_CLIENT_ID` of `INDEVOLT_HOST` in `.env`, en geen `data/jaarnotas.json`,
 `maanden.json`, `dagen.json`, `meterstanden.json`, `aanbiedingen.json`, `apparaten.json` of opgeslagen meterdata) of als er geen server
 bereikbaar is. Zet je data neer en herlaad, dan zie je je echte dashboard. Handmatig: `ENERGY_DEMO=1` voor de server, of `?demo` achter de URL.
 
@@ -123,8 +124,10 @@ De tab Verwarming laat het verbruik van je Adax-radiatoren per kwartier of per u
 - Elke meting blijft bewaard in `data/adax/uur.json`; kamertemperatuur en ingestelde temperatuur komen bij elke verandering, en anders om de vijf minuten, in `data/adax/klimaat/jjjj-mm.jsonl`.
 - Een kwartier waarvan we geen meting hebben blijft een gat. De pagina legt de dagtotalen van Adax naast wat de kwartieren optellen, zodat zichtbaar is wat ontbreekt.
 - Het dashboard moet minstens één keer per week draaien, anders valt een dag uit het zevendagenvenster van Adax.
-- Gaten in de kwartieren worden aangevuld met een **schatting** (`server/adaxestimate.ts`), die los van de metingen bewaard en gestreept getoond wordt (velden `est` en `es` naast `wh` en `st` in `/api/adax/kwartieren`). Waar Adax een dagtotaal heeft (04:00 tot 04:00), verdelen we wat het dagtotaal meer meldt dan we gemeten hebben over de ontbrekende kwartieren, volgens het gebruikelijke dagverloop van die radiator. Zonder dagtotaal volgt de schatting dat dagverloop op het niveau van de gemeten kwartieren van die dag; een dag zonder één meting en zonder dagtotaal krijgt niets. Het dagverloop komt alleen uit metingen, nooit uit eerdere schattingen, en het heatmapraster en de gemiddelde dag gebruiken alleen metingen.
+- Gaten in de kwartieren worden aangevuld met een **schatting** (`server/adaxestimate.ts`), die los van de metingen bewaard en gestreept getoond wordt (velden `est` en `es` naast `wh` en `st` in `/api/adax/kwartieren`). Waar Adax een dagtotaal heeft (04:00 tot 04:00), verdelen we wat het dagtotaal meer meldt dan we gemeten hebben over de ontbrekende kwartieren, volgens het gebruikelijke dagverloop van die radiator. Zonder dagtotaal volgt de schatting dat dagverloop op het niveau van de gemeten kwartieren van die dag; een dag zonder één meting en zonder dagtotaal krijgt niets. Het dagverloop komt alleen uit metingen, nooit uit eerdere schattingen, en de gemiddelde dag gebruikt alleen metingen; het overzicht per dagdeel telt schattingen mee en toont ≈ als meer dan een kwart geschat is.
 - Per minuut (de knop "Per minuut" bij "Een dag onder de loep", via `/api/adax/minuten?d=jjjj-mm-dd`) combineren we twee bronnen: de Adax-teller bepaalt de hoeveelheid energie per kwartier, de P1-minuutdata (`data/p1/minuut/`) bepaalt in welke minuten die werd afgenomen. Per radiator zoeken we zelf de P1-fase die het best bij de teller past; alleen bij een correlatie van minstens 0,5 op kwartierniveau gebruiken we de timing van P1, anders verdelen we het kwartier gelijkmatig. Elk kwartier klopt zo met Adax. Kwartieren zonder Adax-meting maar met P1 worden als schatting getoond.
+
+De kaart "Verbruik per dag" gebruikt de dagtotalen van Adax zelf, dus die klopt ook als de laptop sliep. Een dag zonder bewaard dagtotaal blijft leeg. In euro's rekent hij tot de einddatum van je contract met je vaste tarief, daarna met de dynamische uurprijs (`/api/prices/uren`), gewogen naar het gemeten verbruik per uur.
 
 ### Waar blijft de stroom
 
@@ -133,6 +136,14 @@ Bovenaan de tab Verbruik staat het huisverbruik per week (kWh per dag), verdeeld
 ### Winterrisico en Daikin
 
 De kaart "Wat als de winter tegenvalt?" op het Overzicht rekent de laatste twaalf maanden na met de gemiddelde prijzen uit je Zonneplan-aanbod (afname incl. energiebelasting, teruglevering incl. zonnebonus, vaste kosten) en vervangt de winterperiode (1 november tot nu) door die van eerdere jaren. Zo zie je hoeveel een winter met meer afname kost, en hoeveel achterstand je op het voorschot opbouwt. Het rekent met vaste gemiddelden per kWh, dus zonder prijsverschil per uur. Het standaardplan Airco gaat uit van een Daikin in de woonkamer die 85% van de woonkamerradiator overneemt: 55% van de radiatorwarmte (de woonkamer is ca. 65% van de gemeten Adax-stroom), SCOP 4,0. De mobiele airco zit al in het gemeten zomerverbruik; het plan "Koelen" telt alleen extra koeling.
+
+### Thuisbatterij (Indevolt)
+
+De tab Thuisbatterij leest een Indevolt uit via zijn lokale HTTP-API (poort 8080, zelf aan te zetten in de Indevolt-app). Geef de batterij in je router een vast IP-adres, zet dat als `INDEVOLT_HOST` in `.env` en herstart het dashboard en de collector. Zonder `INDEVOLT_HOST` toont de tab een verzonnen voorbeeld (`src/demo/battery.ts`); dat wordt nergens bewaard en telt nergens in mee.
+
+- Het proces dat de P1-meter verzamelt, leest ook de batterij uit, elke 10 seconden met één vraag (`INDEVOLT_POLL_SECONDS` past dat aan, minimaal 5). De metingen staan in `data/indevolt/` (niet in git): per kwartier de lading en het gemiddelde vermogen, per dag geladen en geleverd uit de tellers van de batterij. Wat er tijdens een gat in de meting bijkwam, telt bij de dag waarop de meting weer begint.
+- **Alleen lezen.** `server/indevolt.ts` bevat bewust geen schrijfopdrachten: de batterij regelt zichzelf.
+- De datapunten komen uit de open client `indevolt-api` en de Home Assistant-integratie, voor de SolidFlex 2000 en 3000. Op een SolidFlex 3600 AC zijn ze nog niet gecontroleerd. Een datapunt dat ontbreekt, verschijnt als onbekend.
 
 ### Wasdroger (AEG)
 

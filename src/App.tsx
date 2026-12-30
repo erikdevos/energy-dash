@@ -15,6 +15,7 @@ import { isDemo } from './lib/mode';
 import { SolarCard } from './components/SolarCard';
 import { SolarPage } from './components/SolarPage';
 import { WhereCard } from './components/WhereCard';
+import { BatteryPage } from './components/BatteryPage';
 import { HeatingPage } from './components/HeatingPage';
 import { computeGoal } from './model/goal';
 import { AppliancesTab } from './components/AppliancesTab';
@@ -196,6 +197,7 @@ export default function App() {
     { id: 'verbruik', label: 'Verbruik' },
     { id: 'zonnepanelen', label: 'Zonnepanelen' },
     { id: 'verwarming', label: 'Verwarming' },
+    { id: 'batterij', label: 'Thuisbatterij' },
     { id: 'scenarios', label: "Scenario's" },
     { id: 'leveranciers', label: 'Leveranciers' },
     { id: 'apparaten', label: 'Apparaten' },
@@ -208,6 +210,7 @@ export default function App() {
     verbruik: 'Waar je stroom naartoe gaat, per onderdeel en per maand.',
     zonnepanelen: 'Wat je dak opwekt: nu, per dag en door de jaren heen.',
     verwarming: 'Wat je Adax-radiatoren verbruiken, per kwartier, met de kamertemperatuur erbij.',
+    batterij: 'Hoe vol de batterij is, wanneer hij laadt en wat hij aan het huis levert.',
     scenarios: 'Speel met de schuifjes en zie direct wat het met je kosten doet.',
     leveranciers: 'Vergelijk contracten en aanbieders voor na de saldering.',
     apparaten: 'Wat elk apparaat verbruikt, wanneer het draait en op welke fase het hangt.',
@@ -526,6 +529,8 @@ export default function App() {
     />
   );
 
+  const dyn2027 = presetMap.dyn2027?.apply(startpunt);
+
   return (
     <div className="app shell">
       <button type="button" className="skip-link" onClick={() => document.getElementById('inhoud')?.focus()}>
@@ -651,7 +656,17 @@ export default function App() {
 
           {tab === 'zonnepanelen' && <SolarPage live={live} kwp={(startpunt.zon.panelen * startpunt.zon.wpPerPaneel) / 1000} panelen={startpunt.zon.panelen} />}
 
-          {tab === 'verwarming' && <HeatingPage />}
+          {tab === 'verwarming' && (
+            <HeatingPage
+              prices={{
+                vast: pricePerKwh,
+                dynVanaf: contract2027 === 'dyn2027' ? notas?.contract?.einddatum : undefined,
+                dynVast: dyn2027 ? dyn2027.contract.opslag + dyn2027.belasting.energiebelasting : 0.018 + startpunt.belasting.energiebelasting,
+              }}
+            />
+          )}
+
+          {tab === 'batterij' && <BatteryPage vasteDeel={(presetMap.dyn2027?.apply(startpunt).contract.opslag ?? 0.018) + startpunt.belasting.energiebelasting} />}
 
           {tab === 'scenarios' && (
             <>

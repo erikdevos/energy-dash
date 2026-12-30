@@ -4,12 +4,12 @@ import { DATA_DIR } from './cache.ts';
 
 /*
  * Staat er eigen data? Zo nee, dan toont het dashboard de demo met verzonnen data.
- * Eigen data is: een koppeling in .env (meter, Adax, SolarEdge), een eigen dataset in data/ (nota's, maanden, meterstanden,
+ * Eigen data is: een koppeling in .env (meter, Adax, SolarEdge, thuisbatterij), een eigen dataset in data/ (nota's, maanden, meterstanden,
  * dagen, aanbiedingen, apparaten, SolarEdge-token) of opgeslagen meterdata. De voorbeeldbestanden *.mock.json en
  * data/leveranciers.json (openbare marktgegevens) tellen niet mee. ENERGY_DEMO=1 dwingt de demo af, ook met eigen data.
  */
 
-const ENV_KEYS = ['CHARGEE_HOST', 'ADAX_CLIENT_ID', 'SOLAREDGE_CLIENT_ID'];
+const ENV_KEYS = ['CHARGEE_HOST', 'ADAX_CLIENT_ID', 'SOLAREDGE_CLIENT_ID', 'INDEVOLT_HOST'];
 const FILES = ['jaarnotas.json', 'maanden.json', 'dagen.json', 'meterstanden.json', 'aanbiedingen.json', 'apparaten.json', 'solaredge-token.json'];
 const DIRS = ['p1', 'jaarnotas', 'adax'];
 

@@ -73,8 +73,10 @@ export function StackedColumns({
   markers,
 }: Props) {
   const { ref, width } = useWidth<HTMLDivElement>();
-  const [hover, setHover] = useState<number | null>(null);
+  const [hovered, setHover] = useState<number | null>(null);
   const n = categories.length;
+  // na een kortere periode kan de aangewezen kolom niet meer bestaan
+  const hover = hovered !== null && hovered < n ? hovered : null;
 
   let maxUp = 0;
   let maxDown = 0;

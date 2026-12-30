@@ -32,6 +32,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M8 12v7M12 12v7M16 12v7" />
     </>
   ),
+  batterij: (
+    <>
+      <rect x="2.5" y="7" width="16" height="10" rx="2.4" />
+      <path d="M21.5 10.5v3M11.5 9l-2.6 3.2h3.2L9.5 15" />
+    </>
+  ),
   scenarios: (
     <>
       <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />

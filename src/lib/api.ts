@@ -67,8 +67,11 @@ const realApi = {
   },
   adax: () => get<AdaxData>('/api/adax'),
   droger: () => get<DryerData>('/api/droger'),
+  batterij: () => get<BatteryData>('/api/batterij'),
   adaxQuarters: () => get<AdaxQuartersData>('/api/adax/kwartieren'),
   adaxMinutes: (d: string) => get<AdaxMinutesData>(`/api/adax/minuten?d=${encodeURIComponent(d)}`),
+  /** beursprijs per uur (begin in ms, €/kWh excl. BTW) vanaf een tijdstip in het verleden */
+  priceHours: (from: number) => get<{ prices: Array<[number, number]> }>(`/api/prices/uren?from=${from}`),
   pricesToday: () => get<{ prices: Array<{ t: string; price: number }> }>('/api/prices/today'),
 };
 
@@ -272,6 +275,37 @@ export interface DryerData {
   }>;
   /** beurten die de teller telde maar die we niet zagen draaien */
   unseen: Array<{ t: number; n: number }>;
+}
+
+/** De Indevolt-thuisbatterij, uitgelezen via de lokale API. */
+export interface BatteryData {
+  /** false: geen INDEVOLT_HOST ingesteld; de pagina toont dan een verzonnen voorbeeld */
+  configured: boolean;
+  error: string | null;
+  /** eerste meting (ms) */
+  since: number | null;
+  now: {
+    t: number;
+    stale: boolean;
+    /** lading in % */
+    soc: number | null;
+    /** vermogen aan het stopcontact (W): plus = laden, min = leveren aan het huis */
+    w: number | null;
+    mode: string | null;
+    capKwh: number | null;
+    /** ondergrens van de lading in % */
+    minSoc: number | null;
+    tempC: number | null;
+    /** conditie van de accu in % */
+    soh: number | null;
+    cycles: number | null;
+    /** ziet de batterij zijn eigen P1- of CT-meter? */
+    meterOk: boolean | null;
+  } | null;
+  /** per kwartier vanaf gisteren 00:00; w = gemiddeld vermogen (W, plus = laden), price = beursprijs excl. BTW (€/kWh), tot het eind van vandaag */
+  quarters: { from: number; soc: Array<number | null>; w: Array<number | null>; price: Array<number | null> };
+  /** geladen en geleverd per dag (kWh), oud naar nieuw; de laatste is vandaag */
+  days: Array<{ d: string; inKwh: number; outKwh: number }>;
 }
 
 /** Verbruik per Adax-radiator (ruimte), per dag in Wh. */

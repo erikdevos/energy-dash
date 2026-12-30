@@ -137,20 +137,76 @@
   background: linear-gradient(180deg, var(--sun), var(--sun-deep));
 }
 
-.heat-grid {
-  display: block;
+/* verbruik per dagdeel: zeven dagen, vier blokken */
+.heat-parts-lead {
+  margin: 0 0 12px;
+}
+.heat-parts {
   width: 100%;
-  height: auto;
+  border-collapse: separate;
+  border-spacing: 4px;
+  table-layout: fixed;
 }
-.heat-cell {
-  transition: transform 0.1s;
-  transform-box: fill-box;
-  transform-origin: center;
+.heat-parts th {
+  padding: 0 4px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text-secondary);
 }
-.heat-cell:hover {
-  transform: scale(1.25);
-  stroke: var(--text-primary);
-  stroke-width: 1.5;
+.heat-parts thead th small {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 450;
+  color: var(--text-muted);
+}
+.heat-parts tr > :first-child {
+  width: 100px;
+  padding: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+.heat-parts td {
+  padding: 0;
+  border: 0;
+}
+.heat-part {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.heat-part small {
+  font-size: 11.5px;
+  font-weight: 450;
+}
+.heat-part.is-empty {
+  font-weight: 450;
+  color: var(--text-muted);
+}
+@media (max-width: 640px) {
+  .heat-parts {
+    border-spacing: 3px;
+  }
+  .heat-parts th {
+    padding: 0 0 4px;
+    font-size: 12px;
+  }
+  .heat-parts tr > :first-child {
+    width: 70px;
+  }
+  .heat-part {
+    font-size: 14px;
+  }
+  .heat-part small {
+    display: none;
+  }
 }
 
 .heat-blocks {
@@ -244,4 +300,12 @@
   display: block;
   height: 100%;
   background: linear-gradient(90deg, var(--sun), var(--sun-deep));
+}
+.heat-day-stats {
+  margin-bottom: 16px;
+}
+@media (max-width: 640px) {
+  .heat-day-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

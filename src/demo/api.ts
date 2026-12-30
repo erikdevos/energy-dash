@@ -560,7 +560,15 @@ export const demoApi: Api = {
   },
   adax: () => tick(adax()),
   droger: () => tick(droger()),
+  // niet gekoppeld: de pagina rekent het voorbeeld zelf uit (battery.ts)
+  batterij: () => tick({ configured: false, error: null, since: null, now: null, quarters: { from: 0, soc: [], w: [], price: [] }, days: [] }),
   adaxQuarters: () => tick(adaxQuarters()),
   adaxMinutes: (d) => tick(adaxMinutes(d)),
+  priceHours: (from) => {
+    const prices = pricesFor(WORLD_YEAR);
+    const out: Array<[number, number]> = [];
+    for (let t = Math.ceil(from / HOUR) * HOUR; t <= Date.now(); t += HOUR) out.push([t, prices[Math.min(HOURS - 1, hourIndex(t))]]);
+    return tick({ prices: out });
+  },
   pricesToday: () => tick(pricesToday()),
 };

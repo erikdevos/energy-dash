@@ -163,3 +163,37 @@ export async function getPricesToday(): Promise<Array<{ t: string; price: number
   todayCache = { at: Date.now(), value };
   return value;
 }
+
+/**
+ * Uurprijzen (EUR/kWh excl. BTW) vanaf een tijdstip tot en met nu, om gemeten verbruik achteraf te beprijzen.
+ * Per kalendermaand (UTC): afgesloten maanden staan op schijf, de lopende maand blijft een uur in het geheugen.
+ */
+const monthCache = new Map<string, { at: number; value: Array<[number, number]> }>();
+
+export async function getPriceHours(from: number): Promise<Array<[number, number]>> {
+  const now = Date.now();
+  const first = new Date(Math.max(from, now - 400 * DAY_MS));
+  const out: Array<[number, number]> = [];
+  for (let y = first.getUTCFullYear(), m = first.getUTCMonth(); Date.UTC(y, m, 1) <= now; m === 11 ? (y++, (m = 0)) : m++) {
+    const start = Date.UTC(y, m, 1);
+    const end = Date.UTC(y, m + 1, 1);
+    const load = async () => {
+      const rows: Array<[number, number]> = [];
+      for (let a = start; a < Math.min(end, now); a += CHUNK_DAYS * DAY_MS) {
+        for (const p of await fetchChunk(a, Math.min(a + CHUNK_DAYS * DAY_MS, end))) {
+          const t = Date.parse(p.readingDate);
+          if (t >= start && t < end) rows.push([t, p.price]);
+        }
+      }
+      return rows;
+    };
+    const key = `${y}-${String(m + 1).padStart(2, '0')}`;
+    if (end + DAY_MS < now) out.push(...(await cached(`uurprijzen-${key}.json`, load)));
+    else {
+      let hit = monthCache.get(key);
+      if (!hit || now - hit.at > 3_600_000) monthCache.set(key, (hit = { at: now, value: await load() }));
+      out.push(...hit.value);
+    }
+  }
+  return out.filter(([t]) => t >= from);
+}
