@@ -49,6 +49,7 @@ const OVERIG_MIGRATION = 'energy-dash:overig-basisverbruik-v3';
 const WEER_MIGRATION = 'energy-dash:weer-laatste-12-v2';
 const PELLET_DREMPEL_MIGRATION = 'energy-dash:pellet-drempel-v1';
 const PRIJS_MIGRATION = 'energy-dash:prijsjaar-laatste-12-v1';
+const BOILER_MIGRATION = 'energy-dash:boiler-gemeten-v2';
 
 interface Stored {
   scenario: Scenario;
@@ -126,6 +127,11 @@ function loadStored(): Partial<Stored> {
     if (!localStorage.getItem(PRIJS_MIGRATION)) {
       localStorage.setItem(PRIJS_MIGRATION, '1');
       st.priceYear = DEFAULT_PRICE_YEAR;
+    }
+    // eenmalig: het boilerverbruik is bijgesteld (lagere standaardwaarde), dus opnieuw afstemmen
+    if (!localStorage.getItem(BOILER_MIGRATION)) {
+      localStorage.setItem(BOILER_MIGRATION, '1');
+      delete st.startpunt;
     }
     if (st.scenario) st.scenario = withDefaults(st.scenario);
     if (st.startpunt) st.startpunt = withDefaults(st.startpunt);

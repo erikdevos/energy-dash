@@ -114,9 +114,9 @@ export function BoilerCard({ start, presets, data }: Props) {
       </Rich>
 
       <div className="controls">
-        <Slider label="Prijs incl. installatie" value={prijs} min={1500} max={5000} step={50} display={fmt.eur} onChange={setPrijs} hint="Richtprijs € 2.900 tot € 3.400; vervang dit door je offerte." />
+        <Slider label="Prijs incl. installatie" value={prijs} min={1500} max={5000} step={50} display={fmt.eur} onChange={setPrijs} hint="Richtprijs € 2.900 tot € 3.400; vervang dit door je offerte. Lucht-kanalen naar buiten (twee gevelopeningen) staan er waarschijnlijk niet in." />
         <Slider label="ISDE-subsidie" value={subsidie} min={0} max={1500} step={25} display={fmt.eur} onChange={setSubsidie} hint="€ 725 volgens jouw bron; bevestig bij RVO of dit bedrag voor dit model geldt en wat er voor 2027 blijft." />
-        <Slider label="Seizoens-COP" value={cop} min={1.8} max={3.8} step={0.1} display={(v) => v.toFixed(1).replace('.', ',')} onChange={setCop} hint="Aanname 2,8. De boiler zuigt kamerlucht (in een koude wasruimte in de winter lager) en warmt dus slechter op dan de laboratorium-COP." />
+        <Slider label="Seizoens-COP" value={cop} min={1.8} max={3.8} step={0.1} display={(v) => v.toFixed(1).replace('.', ',')} onChange={setCop} hint="Aanname 2,8 als jaargemiddelde. Met aan- en afvoer naar buiten hangt de COP van de buitentemperatuur af: lager in de winter, hoger in de zomer. Op zonuren (middag) is het buiten het warmst. Kijk in het datablad naar de COP bij 2 en 7 °C buitenlucht en de maximale kanaallengte." />
         <Segmented
           label="Opwarmen"
           value={timing}

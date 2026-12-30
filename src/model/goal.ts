@@ -47,8 +47,8 @@ export function levers(start: Scenario): Lever[] {
       id: 'airco',
       label: 'Airco',
       soort: 'besloten',
-      detail: 'neemt 75% van de warmte over, SCOP 4,5',
-      apply: (s) => v(s, { aircoAandeel: Math.max(b.aircoAandeel, 0.75), aircoScop: 4.5, aircoVermogenKw: 4 }),
+      detail: 'hangt in de woonkamer en neemt 55% van de warmte over, SCOP 4,0',
+      apply: (s) => v(s, { aircoAandeel: Math.max(b.aircoAandeel, 0.55), aircoScop: 4.0, aircoVermogenKw: 4 }),
     },
     {
       id: 'wpboiler',

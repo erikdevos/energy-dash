@@ -179,7 +179,7 @@ export function Overview(p: Props) {
 
       <Card
         title="Waar gaat je stroom naartoe"
-        subtitle="Je verbruik in huis per jaar, per onderdeel. Verwarming en boiler zijn samen de helft."
+        subtitle="Je verbruik in huis per jaar, per onderdeel."
         className="span-2"
         actions={
           <>

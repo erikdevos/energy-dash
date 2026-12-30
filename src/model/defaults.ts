@@ -99,7 +99,9 @@ export const BASE_SCENARIO: Scenario = {
     thermostaatNacht: 17.5,
     koelenKwh: 0,
     aircoPrijs: 3000, // aanname, indicatief incl. installatie
-    warmwaterKwh: 2600, // aanname: elektrische boiler van 80 L (1000 W normaal, 2750 W met beide elementen), stand 1 (65 °C), gezin; wordt geschaald op de jaarnota's
+    // aanname: elektrische boiler van 80 L, gemiddeld een halve boiler per dag (ca. 860 kWh per jaar) plus het stilstandsverlies hieronder;
+    // wordt geschaald op de jaarnota's
+    warmwaterKwh: 1170,
     boilerStilstandKwh: 315, // 36 W nullastverlies (handleiding van de fabrikant) x 8760 uur; zonder vermelde ΔT en op stand 1 waarschijnlijk lager
     warmwaterTiming: 'naGebruik',
     boiler: 'huidig',
