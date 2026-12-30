@@ -42,6 +42,8 @@ const CACHE_FILE = join(CACHE_DIR, 'solaredge.json');
 const MONTHLY_BUDGET = 1700;
 const TTL = { power: 30 * 60_000, days: 6 * 3600_000, months: 24 * 3600_000 };
 const SUN_HOURS: [number, number] = [6, 20];
+/** ouder dan dit is een vermogen niet meer "nu" (bijvoorbeeld als ophalen een tijd niet lukte) */
+const NOW_MAX_AGE = 75 * 60_000;
 
 interface Token {
   access_token: string;
@@ -160,12 +162,31 @@ async function call<T>(st: Stored, path: string, params: Record<string, string>)
   if (res.status === 401) throw new NeedsConnect('SolarEdge weigert het token: geef opnieuw toestemming');
   if (res.status === 403) throw new Error('SolarEdge geeft geen toegang tot deze site of dit gegeven (403)');
   if (res.status === 429) throw new Error(res.headers.get('x-ratelimit-remaining-minute') === '0' ? 'SolarEdge: te veel verzoeken per minuut, even wachten' : 'SolarEdge: maandelijkse credits op (429)');
-  if (!res.ok) throw new Error(`SolarEdge antwoordde met ${res.status}`);
+  if (!res.ok) {
+    // de uitleg van SolarEdge erbij, zonder het nummer van de installatie
+    const why = (await res.text().catch(() => '')).replaceAll(String(t.site_id), '<site>').replace(/\s+/g, ' ').slice(0, 300);
+    throw new Error(`SolarEdge antwoordde met ${res.status}${why ? `: ${why}` : ''}`);
+  }
   return (await res.json()) as T;
 }
 
 interface Series {
   values?: Array<{ timestamp: string; value: number | null }>;
+}
+
+/** SolarEdge staat voor kwartierwaarden hooguit 12 uur per verzoek toe (sinds december 2026; eerder was dat een week). */
+const POWER_WINDOW_MS = 12 * 3_600_000;
+
+/** Vermogen per kwartier over een periode, in blokken die SolarEdge toestaat. `pauseMs`: rust tussen de verzoeken. */
+async function powerQuarters(st: Stored, from: number, to: number, pauseMs = 0): Promise<NonNullable<Series['values']>> {
+  const seen = new Map<string, number | null>();
+  for (let t = from; t < to; t += POWER_WINDOW_MS) {
+    if (t > from && pauseMs) await sleep(pauseMs);
+    const j = await call<Series>(st, '/power', { from: new Date(t).toISOString(), to: new Date(Math.min(t + POWER_WINDOW_MS, to)).toISOString(), resolution: 'QUARTER_HOUR' });
+    // het kwartier op de grens kan in beide blokken staan
+    for (const x of j.values ?? []) if (x.value !== null || !seen.has(x.timestamp)) seen.set(x.timestamp, x.value);
+  }
+  return [...seen].map(([timestamp, value]) => ({ timestamp, value }));
 }
 
 async function refresh(): Promise<SolarData> {
@@ -191,10 +212,10 @@ async function refresh(): Promise<SolarData> {
   const sun = h >= SUN_HOURS[0] && h < SUN_HOURS[1];
   const p = st.power;
   await step(sun && (!p || p.day !== today || now - p.at >= TTL.power), async () => {
-    const midnight = new Date(now);
-    midnight.setHours(0, 0, 0, 0);
-    const j = await call<Series>(st, '/power', { from: midnight.toISOString(), to: new Date(now).toISOString(), resolution: 'QUARTER_HOUR' });
-    const v = (j.values ?? []).filter((x) => x.value !== null) as Array<{ timestamp: string; value: number }>;
+    // vanaf 05:00: eerder komt de zon hier nooit op, en zo past de dag tot 17:00 in één verzoek
+    const start = new Date(now);
+    start.setHours(5, 0, 0, 0);
+    const v = (await powerQuarters(st, start.getTime(), now)).filter((x) => x.value !== null) as Array<{ timestamp: string; value: number }>;
     const last = v[v.length - 1];
     const fresh = last && now - Date.parse(last.timestamp) < 40 * 60_000;
     st.power = { at: now, day: today, nowW: fresh ? Math.round(last.value) : 0, dayKwh: kwh(v.reduce((a, x) => a + x.value, 0) * 0.25), lastUpdate: last?.timestamp };
@@ -229,7 +250,7 @@ async function refresh(): Promise<SolarData> {
   await writeJson(CACHE_FILE, st);
   // buiten de zonuren (of na middernacht, voor de eerste meting) staat er geen vermogen: dan is het 0
   const power = st.power && st.power.day === today ? st.power : undefined;
-  const out: SolarData = { configured: true, nowW: sun ? (power?.nowW ?? 0) : 0, dayKwh: power?.dayKwh, lastUpdate: power?.lastUpdate, days: st.days?.v, months: [...new Map([...(st.history?.v ?? []), ...(st.months?.v ?? [])].map((x) => [x.m, x])).values()] };
+  const out: SolarData = { configured: true, nowW: sun && power && now - power.at < NOW_MAX_AGE ? power.nowW : 0, dayKwh: power?.dayKwh, lastUpdate: power?.lastUpdate, days: st.days?.v, months: [...new Map([...(st.history?.v ?? []), ...(st.months?.v ?? [])].map((x) => [x.m, x])).values()] };
   const at = Math.max(st.power?.at ?? 0, st.days?.at ?? 0, st.months?.at ?? 0);
   if (at) out.fetchedAt = new Date(at).toISOString();
   if (error) out.error = error;
@@ -286,8 +307,6 @@ interface QuartersFile {
 
 /** Eerste dag van het kwartierarchief; zet SOLAREDGE_KWARTIEREN_VANAF=jjjj-mm-dd in .env voor een andere start. */
 const QUARTERS_FROM = /^\d{4}-\d{2}-\d{2}$/.test(process.env.SOLAREDGE_KWARTIEREN_VANAF ?? '') ? (process.env.SOLAREDGE_KWARTIEREN_VANAF as string) : '2026-11-02';
-/** QUARTER_HOUR staat hooguit een week per verzoek toe; 6 dagen laat ruimte voor een zomertijdwissel. */
-const QUARTER_WINDOW_DAYS = 6;
 
 /** Het tijdstip waarop een lokale dag (Europe/Amsterdam) begint. */
 function localMidnight(day: string): string {
@@ -300,7 +319,7 @@ function localMidnight(day: string): string {
 }
 
 /**
- * Vult het kwartierarchief aan tot en met gisteren, in blokken van 6 dagen (1 credit per blok, 7 s ertussen voor de
+ * Vult het kwartierarchief aan tot en met gisteren, dag voor dag (2 credits per dag, 7 s tussen de verzoeken voor de
  * grens van 10 per minuut). Hervat waar het gebleven was. Tijdstempels zijn het begin van het kwartier in lokale tijd; bij de
  * zomertijdwissel worden dubbele uren gemiddeld.
  */
@@ -313,11 +332,11 @@ async function backfillQuarters(st: Stored): Promise<void> {
     let from = file.through && file.through >= QUARTERS_FROM ? addDays(file.through, 1) : QUARTERS_FROM;
     let n = 0;
     while (from <= yesterday) {
-      const to = addDays(from, QUARTER_WINDOW_DAYS - 1) < yesterday ? addDays(from, QUARTER_WINDOW_DAYS - 1) : yesterday;
-      const j = await call<Series>(st, '/power', { from: localMidnight(from), to: localMidnight(addDays(to, 1)), resolution: 'QUARTER_HOUR' });
+      const to = from;
+      const values = await powerQuarters(st, Date.parse(localMidnight(from)), Date.parse(localMidnight(addDays(to, 1))), 7000);
       const sum: Record<string, number[]> = {};
       const cnt: Record<string, number[]> = {};
-      for (const x of j.values ?? []) {
+      for (const x of values) {
         const d = x.timestamp.slice(0, 10);
         if (d < from || d > to) continue;
         const q = Number(x.timestamp.slice(11, 13)) * 4 + Math.floor(Number(x.timestamp.slice(14, 16)) / 15);
@@ -336,7 +355,7 @@ async function backfillQuarters(st: Stored): Promise<void> {
       n++;
       if (from <= yesterday) await sleep(7000);
     }
-    if (n) console.log(`SolarEdge: kwartierarchief bijgewerkt (${n} verzoeken, tot ${yesterday})`);
+    if (n) console.log(`SolarEdge: kwartierarchief bijgewerkt (${n} dagen, tot ${yesterday})`);
   } catch (e) {
     backoffUntil = Date.now() + 15 * 60_000;
     console.warn(`SolarEdge: kwartierarchief gestopt, hervat later (${e instanceof Error ? e.message : 'fout'})`);
