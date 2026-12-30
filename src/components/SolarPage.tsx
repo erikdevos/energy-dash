@@ -1,14 +1,16 @@
 import { SelfUse } from './SelfUse';
 import { useCallback, useMemo, useState } from 'react';
 import { api, type LiveReading, type SolarData, type SolarDaysData, type SolarQuartersData } from '../lib/api';
-import { usePoll } from '../lib/usePoll';
+import { useNow, usePoll } from '../lib/usePoll';
 import { Card } from './Card';
-import { SunRing } from './SolarCard';
+import { Segmented } from './controls';
+import { Chip, SunRing } from './SolarCard';
 import { fmt, niceTicks } from './charts/scale';
 import '../styles/solar.css';
 
 /*
- * Pagina Zonnepanelen: wat je dak opwekt, visueel. Alles komt uit de dagopbrengsten van SolarEdge
+ * Pagina Zonnepanelen, van boven naar beneden: hoe staat het ervoor (en hoe was dat vorig jaar), wat doe je met de stroom,
+ * hoe verloopt een dag, en de historie per maand of per dag. Alles komt uit de dagopbrengsten van SolarEdge
  * (archief sinds de ingebruikname) en de kwartiermetingen van de laatste weken. Geen aannames of
  * schattingen: elke kleur en elk getal hier is gemeten.
  */
@@ -22,14 +24,12 @@ const isLeap = (y: number) => daysInMonth(y, 2) === 29;
 const parse = (key: string) => ({ y: Number(key.slice(0, 4)), m: Number(key.slice(5, 7)), d: Number(key.slice(8, 10)) });
 /** 0 = maandag */
 const weekday = (key: string) => (new Date(`${key}T12:00:00Z`).getUTCDay() + 6) % 7;
-const doy = (key: string) => {
-  const { y, m, d } = parse(key);
-  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86_400_000);
-};
 const longDate = (key: string) =>
   new Date(`${key}T12:00:00Z`).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const plainDate = (key: string) =>
   new Date(`${key}T12:00:00Z`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const addDays = (key: string, n: number) => new Date(Date.parse(`${key}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const todayNL = (now: number) => new Date(now).toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
 const shortDate = (key: string) => new Date(`${key}T12:00:00Z`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /** Kleur van een waarde op de zonneschaal: 0 = bijna leeg, 1 = vol zonlicht. */
@@ -88,7 +88,8 @@ function useSolarModel(days: SolarDaysData | null) {
       if (c.n >= daysInMonth(y, m) && (!bestMonth || c.kwh > bestMonth.kwh)) bestMonth = { key, kwh: c.kwh };
     }
     const full = yearStats.filter((y) => y.complete);
-    const bestYear = full.length ? full.reduce((a, b) => (b.total > a.total ? b : a)) : null;
+    // ook een jaar met een gat kan het beste zijn: het echte totaal ligt dan nog hoger
+    const bestYear = yearStats.reduce((a, b) => (b.total > a.total ? b : a));
     const avgYear = full.length ? full.reduce((s, y) => s + y.total, 0) / full.length : null;
     const total = days.days.reduce((s, x) => s + x.kwh, 0);
 
@@ -116,74 +117,83 @@ type Model = NonNullable<ReturnType<typeof useSolarModel>>;
 
 /* ---------- onderdelen ---------- */
 
-function Hero({ m, solar, kwp, panelen }: { m: Model; solar: SolarData | null; kwp: number; panelen: number }) {
-  const nowKw = (solar?.nowW ?? 0) / 1000;
-  const { y: fy, m: fm } = parse(m.first);
+/** Opbrengst over een periode; null als er dagen ontbreken, want dan is vergelijken niet eerlijk. */
+function sumRange(byDay: Map<string, number>, from: string, till: string): number | null {
+  let kwh = 0;
+  for (let k = from; k <= till; k = addDays(k, 1)) {
+    const v = byDay.get(k);
+    if (v === undefined) return null;
+    kwh += v;
+  }
+  return kwh;
+}
+
+/** Hoe staat het ervoor: nu, vandaag, en deze maand en dit jaar tegenover dezelfde dagen van vorig jaar. */
+function Summary({ m, solar, kwp, panelen }: { m: Model; solar: SolarData | null; kwp: number; panelen: number }) {
+  const today = todayNL(useNow(60_000));
+  // vergelijken tot en met gisteren: vandaag is nog niet af
+  const till = addDays(today, -1);
+  const year = Number(till.slice(0, 4));
+  const lastYear = (key: string) => (key.endsWith('-02-29') ? `${year - 1}-02-28` : `${year - 1}${key.slice(4)}`);
+  const compare = (from: string) => ({ now: sumRange(m.byDay, from, till), vs: sumRange(m.byDay, lastYear(from), lastYear(till)) });
+  const month = compare(`${till.slice(0, 7)}-01`);
+  const ytd = compare(`${year}-01-01`);
+  const yesterday = m.byDay.get(till) ?? null;
+  const day = solar?.dayKwh ?? m.byDay.get(today) ?? null;
+  const full = m.yearStats.filter((y) => y.complete).map((y) => y.year);
+  const tiles = [
+    { label: 'Vandaag', value: day, chip: <span className="sun-chip is-empty">{yesterday === null ? 'gisteren onbekend' : `gisteren ${fmt.kwh(yesterday)}`}</span> },
+    { label: `${MONTH_NAMES[parse(till).m - 1]} t/m gisteren`, value: month.now, chip: <Chip now={month.now} vs={month.vs} label={`dan ${year - 1}`} /> },
+    { label: `${year} t/m gisteren`, value: ytd.now, chip: <Chip now={ytd.now} vs={ytd.vs} label={`dan ${year - 1}`} /> },
+    { label: 'Gemiddeld per jaar', value: m.avgYear, chip: <span className="sun-chip is-empty">{full.length ? `over ${full.join(' en ')}` : 'nog geen vol jaar'}</span> },
+  ];
   return (
-    <section className="card solar-hero">
-      <div className="solar-hero-now">
-        <SunRing kw={nowKw} kwp={kwp} />
-        <span className="solar-hero-sub">{panelen} panelen · {fmt.one(kwp)} kWp</span>
-      </div>
-      <div className="solar-hero-big">
-        <span className="solar-eyebrow">Sinds {MONTH_NAMES[fm - 1]} {fy} opgewekt</span>
-        <span className="solar-hero-number">
-          {fmt.one(m.total / 1000)} <small>MWh</small>
-        </span>
-        <div className="solar-hero-facts">
-          {solar?.dayKwh !== undefined && (
-            <span>
-              <strong>{fmt.kwh(solar.dayKwh)}</strong> vandaag
-            </span>
-          )}
-          {m.avgYear !== null && (
-            <span>
-              <strong>{fmt.int(m.avgYear)} kWh</strong> per volledig jaar
-            </span>
-          )}
-          {m.avgYear !== null && kwp > 0 && (
-            <span>
-              <strong>{fmt.int(m.avgYear / kwp)}</strong> kWh per kWp
-            </span>
-          )}
+    <section className="card solar-summary">
+      <SunRing kw={(solar?.nowW ?? 0) / 1000} kwp={kwp} />
+      <div className="solar-summary-main">
+        <div className="sun-tiles">
+          {tiles.map((t) => (
+            <div className="sun-tile" key={t.label}>
+              <span className="sun-tile-label">{t.label}</span>
+              <span className="sun-tile-value">{t.value === null ? '–' : fmt.kwh(t.value)}</span>
+              {t.chip}
+            </div>
+          ))}
         </div>
+        <p className="hint">
+          {panelen} panelen, {fmt.one(kwp)} kWp. {m.avgYear !== null && kwp > 0 && `Dat is ${fmt.int(m.avgYear / kwp)} kWh per kWp per jaar. `}
+          Sinds {MONTH_NAMES[parse(m.first).m - 1]} {parse(m.first).y} samen {fmt.one(m.total / 1000)} MWh.
+        </p>
       </div>
     </section>
   );
 }
 
-function Records({ m }: { m: Model }) {
-  const items: Array<{ label: string; value: string; note: string }> = [
-    { label: 'Beste dag', value: fmt.kwh(m.best.kwh), note: longDate(m.best.d) },
-  ];
-  if (m.bestMonth) {
-    const { y, m: mo } = parse(`${m.bestMonth.key}-01`);
-    items.push({ label: 'Beste maand', value: fmt.kwh(m.bestMonth.kwh), note: `${MONTH_NAMES[mo - 1]} ${y}` });
-  }
-  if (m.bestYear) items.push({ label: 'Beste jaar', value: fmt.kwh(m.bestYear.total), note: String(m.bestYear.year) });
+/** De historie: per maand (jaren onder elkaar) of per dag (kalender van één jaar), met de records eronder. */
+function History({ m }: { m: Model }) {
+  const [view, setView] = useState<'maand' | 'dag'>('maand');
+  const month = m.bestMonth ? parse(`${m.bestMonth.key}-01`) : null;
   return (
-    <div className="solar-records">
-      {items.map((i) => (
-        <div className="solar-record" key={i.label}>
-          <span className="solar-record-label">{i.label}</span>
-          <strong className="solar-record-value">{i.value}</strong>
-          <span className="solar-record-note">{i.note}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** Wat meetelt voor de records en het gemiddelde, en waar het archief gaten heeft. */
-function Coverage({ m }: { m: Model }) {
-  const full = m.yearStats.filter((y) => y.complete).map((y) => y.year);
-  if (full.length === 0 && m.gaps.length === 0) return null;
-  return (
-    <p className="hint solar-coverage">
-      {full.length > 0 && `Records en gemiddelde tellen alleen volledige jaren: ${full.join(' en ')}. `}
-      {m.gaps.map((g) => `In het archief ontbreken ${g.days} dagen, van ${plainDate(g.from)} tot en met ${plainDate(g.to)}. `).join('')}
-      {m.gaps.length > 0 && 'Die jaren staan wel in de kalender en de matrix, maar tellen niet mee in de records en de race.'}
-    </p>
+    <Card
+      title={view === 'maand' ? 'Opbrengst per maand' : 'Opbrengst per dag'}
+      subtitle={view === 'maand' ? 'In kWh. Hoe geler, hoe meer zon. Een stippellijn betekent dat de maand niet compleet is.' : 'Elk vakje is een dag. Wijs een dag aan voor de opbrengst.'}
+      actions={
+        <Segmented
+          value={view}
+          options={[
+            { value: 'maand', label: 'Per maand' },
+            { value: 'dag', label: 'Per dag' },
+          ]}
+          onChange={setView}
+        />
+      }
+    >
+      {view === 'maand' ? <SeasonMatrix m={m} /> : <CalendarHeat m={m} />}
+      <p className="hint solar-records">
+        Beste dag: {fmt.kwh(m.best.kwh)} op {plainDate(m.best.d)}.{month && m.bestMonth && ` Beste maand: ${fmt.kwh(m.bestMonth.kwh)} in ${MONTH_NAMES[month.m - 1]} ${month.y}.`} Beste jaar: {m.bestYear.year}, {m.bestYear.complete ? '' : 'minstens '}
+        {fmt.kwh(m.bestYear.total)}.{m.gaps.map((g) => ` In het archief ontbreken ${g.days} dagen, van ${plainDate(g.from)} tot en met ${plainDate(g.to)}.`).join('')}
+      </p>
+    </Card>
   );
 }
 
@@ -205,19 +215,8 @@ function CalendarHeat({ m }: { m: Model }) {
   const monthStarts = cells.filter((c) => c.d.endsWith('-01'));
   const stat = m.yearStats.find((y) => y.year === year);
   return (
-    <Card
-      title="Elke dag een vakje"
-      subtitle="Hoe geler, hoe meer zon. De winter is bleek, de zomer gloeit."
-      actions={
-        <div className="year-chips" role="radiogroup" aria-label="Jaar">
-          {m.years.map((y) => (
-            <button key={y} type="button" role="radio" aria-checked={y === year} className={y === year ? 'active' : ''} onClick={() => setYear(y)}>
-              {y}
-            </button>
-          ))}
-        </div>
-      }
-    >
+    <>
+      <div className="solar-cal-head">
       <div className="solar-readout" aria-live="polite">
         {hover ? (
           <>
@@ -226,9 +225,17 @@ function CalendarHeat({ m }: { m: Model }) {
         ) : (
           <>
             <strong>{stat ? fmt.kwh(stat.total) : '–'}</strong> in {year}
-            {stat && !stat.complete ? ' (nog niet het hele jaar)' : ''}
+            {stat && !stat.complete ? ' (niet het hele jaar)' : ''}
           </>
         )}
+      </div>
+        <div className="year-chips" role="radiogroup" aria-label="Jaar">
+          {m.years.map((y) => (
+            <button key={y} type="button" role="radio" aria-checked={y === year} className={y === year ? 'active' : ''} onClick={() => setYear(y)}>
+              {y}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="solar-scroll">
         <svg className="solar-cal" viewBox={`0 0 ${LEFT + cols * STEP} ${TOP + 7 * STEP}`} role="img" aria-label={`Opbrengst per dag in ${year}`} onMouseLeave={() => setHover(null)}>
@@ -264,16 +271,15 @@ function CalendarHeat({ m }: { m: Model }) {
         ))}
         <span>meer</span>
       </div>
-    </Card>
+    </>
   );
 }
 
 /** Seizoensmatrix: jaren onder elkaar, maanden naast elkaar. */
 function SeasonMatrix({ m }: { m: Model }) {
   const maxMonth = Math.max(...m.years.flatMap((y) => MONTHS.map((_, i) => m.monthCell(y, i + 1)?.kwh ?? 0)), 1);
-  const maxYear = Math.max(...m.yearStats.filter((y) => y.complete).map((y) => y.total), 1);
+  const maxYear = Math.max(...m.yearStats.map((y) => y.total), 1);
   return (
-    <Card title="Seizoenen naast elkaar" subtitle="Per maand opgewekt. Een stippellijn betekent dat de maand nog niet vol is.">
       <div className="solar-scroll">
         <div className="season">
           <div className="season-row season-head">
@@ -293,7 +299,7 @@ function SeasonMatrix({ m }: { m: Model }) {
                     key={mo}
                     className={`season-cell ${c ? '' : 'is-none'} ${c && !c.full ? 'is-partial' : ''}`}
                     style={c ? { background: heat(c.kwh / maxMonth), color: c.kwh / maxMonth > 0.4 ? '#2a1c00' : 'var(--text-secondary)' } : undefined}
-                    title={c ? `${MONTH_NAMES[i]} ${ys.year}: ${fmt.kwh(c.kwh)}${c.full ? '' : ' (nog niet vol)'}` : undefined}
+                    title={c ? `${MONTH_NAMES[i]} ${ys.year}: ${fmt.kwh(c.kwh)}${c.full ? '' : ' (niet compleet)'}` : undefined}
                   >
                     {c ? fmt.int(c.kwh) : ''}
                   </span>
@@ -307,114 +313,23 @@ function SeasonMatrix({ m }: { m: Model }) {
           ))}
         </div>
       </div>
-    </Card>
   );
 }
 
-/** Race van de jaren: opgetelde opbrengst door het jaar heen. */
-function YearRace({ m }: { m: Model }) {
-  const W = 760;
-  const H = 300;
-  const PAD = { l: 44, r: 84, t: 14, b: 28 };
-  const lines = useMemo(() => {
-    const out: Array<{ year: number; pts: Array<[number, number]>; end: number }> = [];
-    for (const year of m.years) {
-      const len = isLeap(year) ? 366 : 365;
-      const last = m.last.startsWith(String(year)) ? doy(m.last) + 1 : len;
-      const first = m.first.startsWith(String(year)) ? doy(m.first) : 0;
-      // jaren die pas halverwege begonnen, vergelijken niet eerlijk
-      if (first > 10) continue;
-      let acc = 0;
-      let have = 0;
-      const pts: Array<[number, number]> = [[0, 0]];
-      for (let i = 0; i < last; i++) {
-        const d = new Date(Date.UTC(year, 0, 1 + i)).toISOString().slice(0, 10);
-        const v = m.byDay.get(d);
-        if (v !== undefined) have++;
-        acc += v ?? 0;
-        pts.push([i + 1, acc]);
-      }
-      if (have / last < 0.95) continue;
-      out.push({ year, pts, end: acc });
-    }
-    return out;
-  }, [m]);
-  if (lines.length < 2) return null;
-  const maxY = Math.max(...lines.map((l) => l.end));
-  const ticks = niceTicks(0, maxY, 4);
-  const top = ticks[ticks.length - 1];
-  const x = (d: number) => PAD.l + (d / 365) * (W - PAD.l - PAD.r);
-  const y = (v: number) => PAD.t + (1 - v / top) * (H - PAD.t - PAD.b);
-  const currentYear = m.years[m.years.length - 1];
-  // eindlabels uit elkaar houden als de lijnen dicht bij elkaar eindigen
-  const labelY = new Map<number, number>();
-  let prevY = -Infinity;
-  for (const l of [...lines].sort((a, b) => b.end - a.end)) {
-    const wanted = y(l.end) + 4;
-    const placed = Math.max(wanted, prevY + 15);
-    labelY.set(l.year, placed);
-    prevY = placed;
-  }
-  // vergelijking met het vorige jaar op dezelfde dag van het jaar
-  const cur = lines.find((l) => l.year === currentYear);
-  const prev = lines.find((l) => l.year === currentYear - 1);
-  const dayNo = cur ? cur.pts.length - 1 : 0;
-  const prevSame = prev && dayNo > 0 && dayNo < prev.pts.length ? prev.pts[dayNo][1] : null;
-  const verdict =
-    cur && prev && prevSame !== null
-      ? (() => {
-          const diff = cur.end - prevSame;
-          return `${currentYear} staat op ${fmt.int(cur.end)} kWh. ${prev.year} stond op dezelfde dag op ${fmt.int(prevSame)}: je ligt ${fmt.int(Math.abs(diff))} kWh ${diff >= 0 ? 'voor' : 'achter'}.`;
-        })()
-      : null;
-  return (
-    <Card title="De race van de jaren" subtitle="Opgeteld door het jaar heen. Loop je voor of achter op eerdere jaren?">
-      {verdict && <div className="solar-readout">{verdict}</div>}
-      <svg className="solar-race" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Opgetelde opbrengst per jaar, door het jaar heen">
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} className="solar-grid" />
-            <text x={PAD.l - 8} y={y(t) + 4} textAnchor="end" className="solar-axis">
-              {fmt.tick(t)}
-            </text>
-          </g>
-        ))}
-        {MONTHS.map((mo, i) => (
-          <text key={mo} x={x(doy(`2023-${String(i + 1).padStart(2, '0')}-01`) + 15)} y={H - 8} textAnchor="middle" className="solar-axis">
-            {mo}
-          </text>
-        ))}
-        {lines.map((l, idx) => {
-          const now = l.year === currentYear;
-          const age = lines.length - 1 - idx;
-          const path = l.pts.map(([dx, v], i) => `${i ? 'L' : 'M'}${x(dx).toFixed(1)},${y(v).toFixed(1)}`).join('');
-          const end = l.pts[l.pts.length - 1];
-          return (
-            <g key={l.year} className={now ? 'race-now' : 'race-past'} style={now ? undefined : { opacity: Math.max(0.35, 0.85 - age * 0.18) }}>
-              <path d={path} fill="none" />
-              <circle cx={x(end[0])} cy={y(end[1])} r={now ? 5 : 3} />
-              <text x={x(end[0]) + 9} y={labelY.get(l.year) ?? y(end[1]) + 4} className="race-label">
-                {l.year} · {fmt.int(l.end)}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-    </Card>
-  );
-}
+/** zoveel dagen kun je kiezen onder het dagverloop */
+const STRIP_DAYS = 28;
 
 /** Een dag in detail: het vermogen per kwartier, met een strook van de laatste dagen om uit te kiezen. */
 function DayProfile({ quarters, lastDay }: { quarters: SolarQuartersData; lastDay: string }) {
-  const keys = useMemo(() => Object.keys(quarters.days).sort(), [quarters]);
+  const keys = useMemo(() => Object.keys(quarters.days).sort().slice(-STRIP_DAYS), [quarters]);
   const kwhOf = useCallback((k: string) => quarters.days[k].reduce((s, w) => s + w, 0) * 0.25 / 1000, [quarters]);
   const [picked, setPicked] = useState<string | null>(null);
   const sel = picked && quarters.days[picked] ? picked : keys[keys.length - 1];
   if (!sel) return null;
   const series = quarters.days[sel];
-  const W = 760;
-  const H = 220;
-  const PAD = { l: 58, r: 12, t: 22, b: 26 };
+  const W = 520;
+  const H = 330;
+  const PAD = { l: 48, r: 10, t: 12, b: 24 };
   const peakW = Math.max(...series, 1);
   const peakIdx = series.indexOf(Math.max(...series));
   const ticks = niceTicks(0, peakW / 1000, 3);
@@ -426,7 +341,7 @@ function DayProfile({ quarters, lastDay }: { quarters: SolarQuartersData; lastDa
   const clock = (i: number) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`;
   const dayMax = Math.max(...keys.map(kwhOf), 1);
   return (
-    <Card title="Een dag onder de loep" subtitle="Het vermogen per kwartier. Kies hieronder een dag van de afgelopen weken.">
+    <Card title="Verloop van een dag" subtitle="Vermogen per kwartier. Kies onderaan een andere dag.">
       <div className="solar-readout">
         <strong>{fmt.kwh(kwhOf(sel))}</strong> · {longDate(sel)} · piek {fmt.one(peakW / 1000)} kW om {clock(peakIdx)}
       </div>
@@ -456,7 +371,7 @@ function DayProfile({ quarters, lastDay }: { quarters: SolarQuartersData; lastDa
       </svg>
       {keys[keys.length - 1] < lastDay && (
         <p className="hint">
-          De kwartierdata loopt tot en met {shortDate(keys[keys.length - 1])}; de dagtotalen hierboven lopen tot en met {shortDate(lastDay)}.
+          De kwartierdata loopt tot en met {shortDate(keys[keys.length - 1])}; de dagtotalen lopen tot en met {shortDate(lastDay)}.
         </p>
       )}
       <div className="day-strip" role="radiogroup" aria-label="Kies een dag">
@@ -497,6 +412,7 @@ export function SolarPage({ kwp, panelen }: Props) {
   const quarters = usePoll<SolarQuartersData>(fetchQuarters, 10 * 60_000);
   const sol = usePoll<SolarData>(fetchSolar, 5 * 60_000);
   const model = useSolarModel(days.data);
+  const now = useNow(60_000);
 
   if (!days.data && !days.error) return <p className="hint">Opbrengst ophalen…</p>;
   if (!model) {
@@ -517,14 +433,12 @@ export function SolarPage({ kwp, panelen }: Props) {
   const solar = sol.data?.configured ? sol.data : null;
   return (
     <div className="span-2 solar-page">
-      <Hero m={model} solar={solar} kwp={kwp} panelen={panelen} />
-      <SelfUse />
-      <Records m={model} />
-      <Coverage m={model} />
-      <CalendarHeat m={model} />
-      <SeasonMatrix m={model} />
-      <YearRace m={model} />
-      {quarters.data && Object.keys(quarters.data.days).length > 0 && <DayProfile quarters={quarters.data} lastDay={model.last} />}
+      <Summary m={model} solar={solar} kwp={kwp} panelen={panelen} />
+      <div className="solar-pair">
+        <SelfUse />
+        {quarters.data && Object.keys(quarters.data.days).length > 0 && <DayProfile quarters={quarters.data} lastDay={addDays(todayNL(now), -1)} />}
+      </div>
+      <History m={model} />
     </div>
   );
 }

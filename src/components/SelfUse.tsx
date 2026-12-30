@@ -67,19 +67,18 @@ export function SelfUse() {
   const potential = sum(ms, (m) => Math.min(m.verbruik, m.pv));
   const summer = ms.filter((m) => SUMMER.has(m.key.slice(5)));
   const sPv = sum(summer, (m) => m.pv);
-  const sVerbruik = sum(summer, (m) => m.verbruik);
   const sZelf = sum(summer, (m) => m.zelf);
   const first = ms[0].key;
   const last = ms[ms.length - 1].key;
-  const period = `${new Date(`${first}-15`).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' })} t/m ${new Date(`${last}-15`).toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' })}`;
+  const period = `${new Date(`${first}-15`).toLocaleDateString('nl-NL', { month: 'short', year: 'numeric' })} t/m ${new Date(`${last}-15`).toLocaleDateString('nl-NL', { month: 'short', year: 'numeric' })}`;
 
   return (
-    <Card id="zelfverbruik" title="Wat doe je met je zonnestroom?" subtitle={`Laatste twaalf volle maanden: ${period}. Gemeten met de omvormer en de meterstanden.`}>
+    <Card id="zelfverbruik" title="Wat doe je met je zonnestroom?" subtitle={`Laatste twaalf volle maanden, ${period}.`}>
       <div className="stat-grid">
         <div className="stat">
           <span className="k">Zelf gebruikt</span>
           <strong>{fmt.pct(zelf / pv)}</strong>
-          <span className="hint">{fmt.int(Math.round(zelf))} van {fmt.int(Math.round(pv))} kWh opwek</span>
+          <span className="hint">{fmt.int(Math.round(zelf))} van {fmt.int(Math.round(pv))} kWh</span>
         </div>
         <div className="stat">
           <span className="k">Het net op</span>
@@ -89,7 +88,7 @@ export function SelfUse() {
         <div className="stat">
           <span className="k">Uit eigen panelen</span>
           <strong>{fmt.pct(zelf / verbruik)}</strong>
-          <span className="hint">van de {fmt.int(Math.round(verbruik))} kWh die je huis verbruikte</span>
+          <span className="hint">van {fmt.int(Math.round(verbruik))} kWh verbruik</span>
         </div>
       </div>
       <StackedColumns
@@ -105,15 +104,11 @@ export function SelfUse() {
         markers={{ label: 'Verbruik van het huis', up: ms.map((m) => Math.round(m.verbruik)) }}
         format={(v) => `${fmt.int(Math.round(v))} kWh`}
         unit="kWh"
-        height={240}
+        height={210}
       />
-      <p className="fit-summary">
-        Van april t/m september wek je {fmt.int(Math.round(sPv))} kWh op en verbruikt je huis {fmt.int(Math.round(sVerbruik))} kWh. Je gebruikt daarvan zelf {fmt.int(Math.round(sZelf))} kWh ({fmt.pct(sZelf / sPv)} van de opwek).
-        De rest ({fmt.int(Math.round(sPv - sZelf))} kWh) gaat het net op. Na 1 januari 2027 vervalt de saldering, en dan levert elke kWh die je terugstuurt minder op dan een kWh die je zelf niet hoeft in te kopen.
-      </p>
       <p className="hint">
-        De bovengrens: gebruik je elke maand zoveel mogelijk van je verbruik op zonnige momenten, dan kan {fmt.pct(potential / pv)} van je opwek ({fmt.int(Math.round(potential))} kWh) zelf gebruikt worden, tegen {fmt.pct(zelf / pv)} nu.
-        Dat is een maximum op maandbasis. In werkelijkheid kom je lager uit, want 's avonds en 's nachts schijnt de zon niet. Waar het kan: boiler, wasmachine, droger en vaatwasser in de middag.
+        Van april t/m september gebruik je maar {fmt.pct(sZelf / sPv)} van je opwek zelf; {fmt.int(Math.round(sPv - sZelf))} kWh gaat het net op. Vanaf 1 januari 2027 vervalt de saldering en levert zelf gebruiken meer op dan terugleveren. Zet de boiler, wasmachine, droger en vaatwasser dus zoveel mogelijk overdag aan.
+        Het maximum ligt op maandbasis rond {fmt.pct(potential / pv)}; in de praktijk kom je lager uit, want 's avonds is er geen zon.
       </p>
     </Card>
   );

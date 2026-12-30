@@ -207,46 +207,10 @@
   min-width: 0;
 }
 
-.solar-hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 24px 44px;
-  background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--sun) 24%, transparent), transparent 62%),
-    var(--surface-1);
-}
-.solar-hero-now {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-}
-.solar-hero-sub {
-  font-size: 12.5px;
-  color: var(--text-secondary);
-}
-.solar-hero-big {
-  display: grid;
-  gap: 6px;
-}
+/* gedeeld met de pagina Verwarming */
 .solar-eyebrow {
   font-size: 13px;
   color: var(--text-secondary);
-}
-.solar-hero-number {
-  font-size: clamp(48px, 8vw, 84px);
-  font-weight: 720;
-  letter-spacing: -0.045em;
-  line-height: 1;
-  background: linear-gradient(100deg, var(--sun), var(--sun-deep));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.solar-hero-number small {
-  font-size: 0.34em;
-  letter-spacing: 0;
-  font-weight: 650;
 }
 .solar-hero-facts {
   display: flex;
@@ -260,33 +224,65 @@
   color: var(--text-primary);
 }
 
-.solar-records {
+/* compacter dan de standaardkaart: deze pagina bestaat uit veel cijfers */
+.solar-page:not(.heating-page) .card {
+  padding: 18px 20px;
+}
+.solar-page:not(.heating-page) .card-head {
+  margin-bottom: 12px;
+}
+.solar-pair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
   gap: 16px;
 }
-.solar-record {
+.solar-pair > * {
+  min-width: 0;
+}
+.solar-summary {
   display: grid;
-  gap: 3px;
-  padding: 18px 22px;
-  border-radius: var(--radius);
-  background: var(--surface-1);
-  box-shadow: var(--shadow);
-  border-top: 3px solid var(--sun);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+  background:
+    radial-gradient(90% 160% at 0% 0%, color-mix(in srgb, var(--sun) 20%, transparent), transparent 60%),
+    var(--surface-1);
 }
-.solar-record-label {
-  font-size: 12.5px;
-  color: var(--text-secondary);
+.solar-summary .sun-ring {
+  width: 124px;
+  height: 124px;
 }
-.solar-record-value {
+.solar-summary .sun-ring-text strong {
   font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
 }
-.solar-record-note {
-  font-size: 12.5px;
-  color: var(--text-muted);
-  text-transform: capitalize;
+.solar-summary .hint {
+  margin: 10px 0 0;
+}
+.solar-summary .sun-tile-label::first-letter {
+  text-transform: uppercase;
+}
+@media (max-width: 620px) {
+  .solar-summary {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .solar-summary-main {
+    width: 100%;
+  }
+}
+.solar-cal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+}
+.solar-cal-head .solar-readout {
+  margin: 0;
+}
+.solar-records {
+  margin: 12px 0 0;
 }
 
 .solar-readout {
@@ -400,8 +396,8 @@
 .season-cell {
   display: grid;
   place-items: center;
-  min-height: 38px;
-  border-radius: 9px;
+  min-height: 30px;
+  border-radius: 8px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -436,41 +432,10 @@
   padding-left: 6px;
 }
 
-/* jaarrace */
-.solar-race,
 .solar-day {
   display: block;
   width: 100%;
   height: auto;
-}
-.race-past path {
-  stroke: var(--text-muted);
-  stroke-width: 2;
-}
-.race-past circle {
-  fill: var(--text-muted);
-}
-.race-past .race-label {
-  fill: var(--text-secondary);
-}
-.race-now path {
-  stroke: var(--sun);
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.race-now circle {
-  fill: var(--sun);
-  stroke: var(--surface-1);
-  stroke-width: 2;
-}
-.race-label {
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-}
-.race-now .race-label {
-  font-weight: 700;
-  fill: var(--text-primary);
 }
 
 /* dagprofiel */
@@ -488,8 +453,8 @@
   display: flex;
   align-items: flex-end;
   gap: 3px;
-  height: 78px;
-  margin-top: 14px;
+  height: 70px;
+  margin-top: 8px;
   overflow-x: auto;
   padding-bottom: 2px;
 }
@@ -526,16 +491,7 @@
   font-weight: 700;
 }
 
-/* ronde 5: uitleg bij de records, maandnaam in de dagstrook, rustiger jaarkiezer, maanden met kleine letter */
-.solar-coverage {
-  margin: 4px 2px 0;
-}
-.solar-record-note {
-  text-transform: none;
-}
-.solar-record-note::first-letter {
-  text-transform: uppercase;
-}
+/* maandnaam in de dagstrook, rustiger jaarkiezer */
 .day-strip button > span {
   position: relative;
 }
@@ -560,4 +516,23 @@
 }
 .year-chips button:not(.active) {
   background: var(--surface-2);
+}
+
+/* zelfverbruik: drie tegels naast elkaar, met lucht tot de legenda */
+#zelfverbruik .stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+#zelfverbruik .stat {
+  padding: 10px 12px;
+}
+.solar-summary .sun-chip {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 620px) {
+  .solar-summary .sun-tile {
+    padding: 12px;
+  }
 }

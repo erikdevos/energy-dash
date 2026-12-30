@@ -42,7 +42,7 @@ function sumDays(byDay: Map<string, number>, from: string, till: string): Sum {
 }
 
 /** Verschil als korte chip: "+12%" met een pijl, of niets als er te weinig is om mee te vergelijken. */
-function Chip({ now, vs, label }: { now: number | null; vs: number | null; label: string }) {
+export function Chip({ now, vs, label }: { now: number | null; vs: number | null; label: string }) {
   if (now === null || vs === null || vs < 0.5) return <span className="sun-chip is-empty">{label}</span>;
   const pct = Math.round((now / vs - 1) * 100);
   const tone = pct > 2 ? 'up' : pct < -2 ? 'down' : 'flat';
@@ -71,15 +71,9 @@ export function SunRing({ kw, kwp }: { kw: number; kwp: number }) {
         </defs>
         {active && <circle className="sun-glow" cx="80" cy="80" r="50" fill="url(#sun-grad)" />}
         <circle cx="80" cy="80" r={R} className="sun-track" />
-        <circle
-          cx="80"
-          cy="80"
-          r={R}
-          className="sun-arc"
-          stroke="url(#sun-grad)"
-          strokeDasharray={`${C * frac} ${C}`}
-          transform="rotate(-90 80 80)"
-        />
+        {active && (
+          <circle cx="80" cy="80" r={R} className="sun-arc" stroke="url(#sun-grad)" strokeDasharray={`${C * frac} ${C}`} transform="rotate(-90 80 80)" />
+        )}
       </svg>
       <div className="sun-ring-text">
         <strong>{fmt.one(kw)}</strong>
