@@ -7,7 +7,7 @@ import { Card } from './Card';
 import { Segmented } from './controls';
 import { StackedColumns } from './charts/StackedColumns';
 import { fmt } from './charts/scale';
-import { TermijnInput } from './Summary';
+import { TermijnInput } from './TermijnInput';
 import { Rich } from './Rich';
 
 const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];

@@ -351,10 +351,6 @@ body {
   margin: 0 auto;
 }
 
-.layout:not(.no-controls) .content {
-  max-width: none;
-}
-
 /* ---------- kaarten ---------- */
 
 .card {
@@ -466,6 +462,10 @@ input:focus-visible {
 
 .kpi-row {
   gap: 20px;
+}
+
+.kpi-row + .chart {
+  margin-top: 20px;
 }
 
 .kpi {
@@ -721,38 +721,6 @@ input[type='radio'] {
 
 /* scenario-regelaars als kaart */
 
-.layout:not(.no-controls) {
-  grid-template-columns: 384px minmax(0, 1fr);
-  max-width: 1304px;
-  margin: 0 auto;
-  padding: 22px 32px 0;
-  gap: 20px;
-}
-
-.layout:not(.no-controls) .controls {
-  top: 20px;
-  max-height: calc(100vh - 40px);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 20px 20px 28px;
-}
-
-.layout:not(.no-controls) .content {
-  padding: 0 0 72px;
-  margin: 0;
-}
-
-@media (max-width: 900px) {
-  .layout:not(.no-controls) {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 16px 16px 0;
-  }
-  .layout:not(.no-controls) .controls {
-    position: static;
-    max-height: none;
-  }
-}
 
 /* ---------- nu: live meter ---------- */
 
@@ -1472,8 +1440,7 @@ input[type='radio'] {
 }
 
 /* de balk deelt de eerste rasterrij met de grote kaart, zodat hij geen ruimte inneemt */
-.total-bar-wrap,
-.summary-hero {
+.total-bar-wrap {
   grid-column: 1 / -1;
   grid-row: 1;
 }
@@ -1528,14 +1495,6 @@ input[type='radio'] {
 }
 
 /* groepskop in de contractvergelijking */
-.matrix .matrix-group th {
-  padding-top: 14px;
-  text-align: left;
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  color: var(--text-secondary);
-}
 
 /* snelkeuzes en anker-kaarten op de Apparaten-pagina */
 nav.room-filter .chip {
@@ -1943,13 +1902,4 @@ nav.room-filter .chip {
   margin: 4px 0 0;
   font-size: 0.8rem;
   color: var(--text-secondary);
-}
-
-.battery-presets {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-.battery-presets .ghost-btn {
-  justify-self: start;
 }

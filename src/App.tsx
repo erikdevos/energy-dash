@@ -1,10 +1,11 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { api, toYearData, type JaarnotaSet, type Location, type MaandData } from './lib/api';
+import { api, hasReading, toYearData, type JaarnotaSet, type Location, type MaandData } from './lib/api';
 import { usePoll } from './lib/usePoll';
 import { calibrate, calibrationTargets, notaScenario, startFromNotas } from './model/calibrate';
 import { run } from './model/costs';
-import { BASE_SCENARIO, DEFAULT_LOCATION, DEFAULT_PRICE_YEAR, DEFAULT_WEATHER_YEAR, KOZIJNEN_UITGEVOERD, clone, makePresets, type ContractPreset } from './model/defaults';
-import { applyMyPlans, planImpact, revertAll } from './model/plans';
+import { BASE_SCENARIO, DEFAULT_LOCATION, DEFAULT_PRICE_YEAR, DEFAULT_WEATHER_YEAR, KOZIJNEN_UITGEVOERD, makePresets } from './model/defaults';
+import { applyMyPlans } from './model/plans';
+import { maakBasis, metContract } from './model/keuzes';
 import { buildInsights } from './model/insights';
 import { PLAN_ORDER, planOn, roadTo2027, setPlan, type PlanId } from './model/overview';
 import { Overview, type Tab } from './components/overview/Overview';
@@ -14,6 +15,7 @@ import { DemoBadge } from './components/DemoBadge';
 import { isDemo } from './lib/mode';
 import { SolarCard } from './components/SolarCard';
 import { SolarPage } from './components/SolarPage';
+import { SeizoenenCard } from './components/SeizoenenCard';
 import { WhereCard } from './components/WhereCard';
 import { BatteryPage } from './components/BatteryPage';
 import { MetersPage } from './components/MetersPage';
@@ -26,19 +28,16 @@ import { SuppliersTab } from './components/SuppliersTab';
 import { rankSuppliers, type SupplierData } from './model/suppliers';
 import { projectSettlement } from './model/settlement';
 import type { Scenario, YearData } from './model/types';
-import { ComparePanel, type MatrixRow, type SavedScenario } from './components/ComparePanel';
 import { ControlsPanel } from './components/ControlsPanel';
 import { ConsumptionChart } from './components/ConsumptionChart';
-import { CostBreakdown } from './components/CostBreakdown';
 import { DayView } from './components/DayView';
 import { WeatherCheck } from './components/WeatherCheck';
 import { JaarnotasPanel } from './components/JaarnotasPanel';
 import { LivePanel } from './components/LivePanel';
 import { MonthlyChart, type MeasuredYear } from './components/MonthlyChart';
-import { PlansCard } from './components/PlansCard';
+import { ScenariosPage } from './components/ScenariosPage';
 import { Sources } from './components/Sources';
 import { SettlementCard } from './components/SettlementCard';
-import { Summary, type Investment } from './components/Summary';
 import { fmt } from './components/charts/scale';
 import { Rich } from './components/Rich';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -52,11 +51,13 @@ const WEER_MIGRATION = 'energy-dash:weer-laatste-12-v2';
 const PELLET_DREMPEL_MIGRATION = 'energy-dash:pellet-drempel-v1';
 const PRIJS_MIGRATION = 'energy-dash:prijsjaar-laatste-12-v1';
 const BOILER_MIGRATION = 'energy-dash:boiler-gemeten-v2';
+const KEUZES_MIGRATION = 'energy-dash:keuzes-2027-v1';
 
 interface Stored {
   scenario: Scenario;
   startpunt: Scenario;
-  saved: SavedScenario[];
+  /** scenario's die je eerder bewaarde; het scherm toont ze niet meer, maar ze blijven staan */
+  saved?: Array<{ scenario: Scenario }>;
   location: Location;
   priceYear: number;
   weatherYear: number;
@@ -137,7 +138,13 @@ function loadStored(): Partial<Stored> {
     }
     if (st.scenario) st.scenario = withDefaults(st.scenario);
     if (st.startpunt) st.startpunt = withDefaults(st.startpunt);
-    st.saved = st.saved?.map((x) => ({ ...x, scenario: withDefaults(x.scenario) }));
+    // eenmalig: het werkscenario begint voortaan bij 2027 met je gemaakte keuzes; wat je zelf had aangepast blijft staan
+    if (!localStorage.getItem(KEUZES_MIGRATION)) {
+      localStorage.setItem(KEUZES_MIGRATION, '1');
+      const { batterij, verbruik } = BASE_SCENARIO;
+      if (st.startpunt) st.startpunt = { ...st.startpunt, batterij, verbruik: { ...st.startpunt.verbruik, aircoScop: verbruik.aircoScop, aircoVermogenKw: verbruik.aircoVermogenKw } };
+      if (st.scenario) st.scenario = maakBasis(st.scenario, makePresets(BASE_SCENARIO.contract).find((p) => p.id === (st.contract2027 ?? 'dyn2027'))!);
+    }
     return st;
   } catch {
     return {};
@@ -147,17 +154,6 @@ function loadStored(): Partial<Stored> {
 function todayIndex(): number {
   const now = new Date();
   return Math.min(364, Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(now.getFullYear(), 0, 1)) / 86_400_000));
-}
-
-function describe(s: Scenario): string {
-  return [
-    s.regime === 'saldering' ? 'met saldering' : 'zonder saldering',
-    s.contract.type === 'vast' ? 'vast contract' : 'dynamisch contract',
-    s.batterij.aan ? `batterij ${fmt.one(s.batterij.capaciteitKwh)} kWh` : null,
-    s.ev.aan ? 'elektrische auto' : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -174,7 +170,8 @@ const withHousehold = (s: Scenario, from: Scenario): Scenario => ({
     basisOverdag: from.verbruik.basisOverdag,
     verwarmingKwh: from.verbruik.verwarmingKwh,
     warmwaterKwh: from.verbruik.warmwaterKwh,
-    pellet: from.verbruik.pellet,
+    // of de kachel brandt is een keuze in je scenario; wanneer hij brandt hoort bij de afstemming
+    pellet: { ...from.verbruik.pellet, aan: s.verbruik.pellet.aan },
   },
 });
 
@@ -182,13 +179,16 @@ export default function App() {
   const [stored] = useState(loadStored);
   const [scenario, setScenario] = useState<Scenario | null>(stored.scenario ?? null);
   const [startpunt, setStartpunt] = useState<Scenario | null>(stored.startpunt ?? null);
-  const [saved, setSaved] = useState<SavedScenario[]>(stored.saved ?? []);
   const [location, setLocation] = useState<Location | null>(stored.location ?? null);
   const [priceYear, setPriceYear] = useState(stored.priceYear ?? DEFAULT_PRICE_YEAR);
   const [weatherYear, setWeatherYear] = useState(stored.weatherYear ?? DEFAULT_WEATHER_YEAR);
   const [targetId, setTargetId] = useState<string | null>(stored.targetId ?? null);
   const [termijnbedrag, setTermijnbedrag] = useState<number | null>(stored.termijnbedrag ?? null);
   const live = usePoll(api.live, 5000);
+  /** de live meting, alleen als de meter nu ook echt antwoordt */
+  const meter = live.data?.mode === 'live' && !live.data.error && !live.error && hasReading(live.data) ? live.data : null;
+  /** laatste meterstanden; zonder verbinding sinds de start geeft de server alleen nullen, en die tellen niet */
+  const reading = hasReading(live.data) ? live.data : null;
   const [day, setDay] = useState(todayIndex);
   const [contract2027, setContract2027] = useState<'dyn2027' | 'vast2027'>(stored.contract2027 ?? 'dyn2027');
   const TABS: Array<{ id: Tab; label: string }> = [
@@ -214,7 +214,7 @@ export default function App() {
     zonnepanelen: 'Wat je dak opwekt: nu, per dag en door de jaren heen.',
     verwarming: 'Wat je Adax-radiatoren verbruiken, per kwartier, met de kamertemperatuur erbij.',
     batterij: 'Hoe vol de batterij is, wanneer hij laadt en wat hij aan het huis levert.',
-    scenarios: 'Speel met de schuifjes en zie direct wat het met je kosten doet.',
+    scenarios: 'Je stroomkosten in 2027 met wat je al koos, en wat je nog kunt kiezen.',
     leveranciers: 'Vergelijk contracten en aanbieders voor na de saldering.',
     apparaten: 'Wat elk apparaat verbruikt, wanneer het draait en op welke fase het hangt.',
     gegevens: 'Afstemming op je jaarnota\'s, de bronnen en alle aannames.',
@@ -323,25 +323,27 @@ export default function App() {
     if (startpunt && !recalibrate) return;
     const base = startpunt ? calibrate(startpunt, target, data) : startFromNotas(notas, target, data);
     setStartpunt(base);
-    setScenario((s) => (s ? withHousehold(s, base) : base));
+    setScenario((s) => (s ? withHousehold(s, base) : maakBasis(base, makePresets(base.contract).find((p) => p.id === contract2027)!)));
     setRecalibrate(false);
-  }, [notas, data, target, startpunt, recalibrate, loading]);
+  }, [notas, data, target, startpunt, recalibrate, loading, contract2027]);
 
   useEffect(() => {
     if (!scenario || !startpunt || !location || !targetId || termijnbedrag === null) return;
-    const value: Stored = { scenario, startpunt, saved, location, priceYear, weatherYear, targetId, termijnbedrag, contract2027 };
+    const value: Stored = { scenario, startpunt, saved: stored.saved, location, priceYear, weatherYear, targetId, termijnbedrag, contract2027 };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
     } catch {
       /* opslag niet beschikbaar: dan alleen in geheugen */
     }
-  }, [scenario, startpunt, saved, location, priceYear, weatherYear, targetId, termijnbedrag, contract2027]);
+  }, [scenario, startpunt, stored, location, priceYear, weatherYear, targetId, termijnbedrag, contract2027]);
 
-  // De pelletkachel hoort bij je huidige situatie: wijzig je hem, dan opnieuw afstemmen op je metingen.
+  // Wanneer de pelletkachel brandt hoort bij je huidige situatie: wijzig je dat, dan opnieuw afstemmen op je metingen.
+  // Hem helemaal uitzetten is een "wat als" en verandert de afstemming niet.
   useEffect(() => {
     if (!scenario || !startpunt || !data || !target || loading) return;
-    if (same(scenario.verbruik.pellet, startpunt.verbruik.pellet)) return;
-    const base = calibrate({ ...startpunt, verbruik: { ...startpunt.verbruik, pellet: scenario.verbruik.pellet } }, target, data);
+    const pellet = { ...scenario.verbruik.pellet, aan: startpunt.verbruik.pellet.aan };
+    if (same(pellet, startpunt.verbruik.pellet)) return;
+    const base = calibrate({ ...startpunt, verbruik: { ...startpunt.verbruik, pellet } }, target, data);
     setStartpunt(base);
     setScenario((s) => (s ? withHousehold(s, base) : s));
   }, [scenario, startpunt, data, target, loading]);
@@ -353,47 +355,6 @@ export default function App() {
   const outcome = useMemo(() => (deferred && data ? run(deferred, data) : null), [deferred, data]);
   const reference = useMemo(() => (startpunt && data ? run(startpunt, data) : null), [startpunt, data]);
 
-  // Wat levert elke maatregel op? Vergelijk met hetzelfde scenario zonder die maatregel.
-  const investments: Investment[] = useMemo(() => {
-    if (!deferred || !data || !outcome) return [];
-    const list: Investment[] = [];
-    const without = (s: Scenario) => run(s, data).total - outcome.total;
-    if (deferred.batterij.aan) {
-      list.push({
-        label: 'Batterij',
-        savings: without({ ...deferred, batterij: { ...deferred.batterij, aan: false } }),
-        price: deferred.batterij.aanschafprijs,
-      });
-    }
-    if (deferred.verbruik.aircoAandeel > 0) {
-      list.push({
-        label: 'Airco (verwarmen)',
-        savings: without({ ...deferred, verbruik: { ...deferred.verbruik, aircoAandeel: 0 } }),
-        price: deferred.verbruik.aircoPrijs,
-      });
-    }
-    if (deferred.verbruik.boiler !== 'huidig') {
-      list.push({
-        label: deferred.verbruik.boiler === 'warmtepomp' ? 'Warmtepompboiler' : 'Nieuwe boiler',
-        savings: without({ ...deferred, verbruik: { ...deferred.verbruik, boiler: 'huidig' } }),
-        price: Math.max(0, deferred.verbruik.boilerPrijs - (deferred.verbruik.boiler === 'warmtepomp' ? deferred.verbruik.boilerSubsidie : 0)),
-      });
-    }
-    return list;
-  }, [deferred, data, outcome]);
-
-  const matrix: MatrixRow[] = useMemo(() => {
-    if (!deferred || !data) return [];
-    return presets.map((preset) => {
-      const base = preset.apply(deferred);
-      return {
-        preset,
-        zonder: run({ ...base, batterij: { ...base.batterij, aan: false } }, data).total,
-        met: run({ ...base, batterij: { ...base.batterij, aan: true } }, data).total,
-      };
-    });
-  }, [deferred, data, presets]);
-
   // Per nota het model afgestemd op juist die nota, doorgerekend met de tarieven van toen.
   const notaModels = useMemo(() => {
     if (!notas || !data || !startpunt) return null;
@@ -404,31 +365,11 @@ export default function App() {
     });
   }, [notas, data, startpunt, targets]);
 
-  // Effect van elke maatregel, voor je huidige contract en de twee 2027-varianten.
-  const planPresets = useMemo(() => presets.filter((p) => ['nu', 'vast2027', 'dyn2027'].includes(p.id)), [presets]);
-  const plans = useMemo(
-    () => (deferred && startpunt && data ? planImpact(deferred, startpunt, planPresets, data) : null),
-    [deferred, startpunt, planPresets, data],
-  );
-
   // Leveranciers voor 2027: je huishouden zoals nu en met de plannen die aan staan.
   const supplierRows = useMemo(() => {
     if (!suppliers || !startpunt || !deferred || !data || tab !== 'leveranciers') return null;
     return { now: rankSuppliers(startpunt, suppliers, data), plans: rankSuppliers(deferred, suppliers, data) };
   }, [suppliers, startpunt, deferred, data, tab]);
-
-  const savedWithTotals = useMemo(
-    () => (data ? saved.map((s) => ({ ...s, total: run(s.scenario, data).total })) : saved),
-    [saved, data],
-  );
-
-  const activePreset = scenario ? (presets.find((p) => same(p.apply(scenario), scenario))?.id ?? null) : null;
-
-  const applyPreset = (preset: ContractPreset, battery?: boolean) =>
-    update((s) => {
-      const next = preset.apply(s);
-      return battery === undefined ? next : { ...next, batterij: { ...next.batterij, aan: battery } };
-    });
 
   /** Opnieuw afstemmen met de panelen uit de huidige instellingen (na het corrigeren van Wp of aantal). */
   const recalibrateWithCurrentPanels = () => {
@@ -443,14 +384,21 @@ export default function App() {
     const last = notas?.notas[notas.notas.length - 1];
     const eind = notas?.contract?.einddatum;
     if (!last || !eind || !startpunt || !reference || !data) return null;
-    return projectSettlement(startpunt, reference, data.priceYear, last, eind, termijnbedrag ?? 0, live.data, notas?.termijnen ?? []);
-  }, [notas, startpunt, reference, data, termijnbedrag, live.data]);
+    return projectSettlement(startpunt, reference, data.priceYear, last, eind, termijnbedrag ?? 0, reading, notas?.termijnen ?? []);
+  }, [notas, startpunt, reference, data, termijnbedrag, reading]);
 
   // Overzicht: de weg naar 2027 en de inzichten.
   const presetMap = useMemo(() => Object.fromEntries(presets.map((p) => [p.id, p])), [presets]);
+  const keuzeContract = useMemo(() => (startpunt && presetMap.dyn2027 ? presetMap.dyn2027.apply(startpunt) : null), [presetMap, startpunt]);
+  const contracts2027 = useMemo(() => ({ dyn2027: presetMap.dyn2027, vast2027: presetMap.vast2027 }), [presetMap]);
   const pricePerKwh = startpunt
     ? 0.6 * startpunt.contract.tariefDal + 0.4 * startpunt.contract.tariefNormaal + startpunt.belasting.energiebelasting
     : 0.33;
+  /** het contract voor 2027 geldt op Overzicht en Scenario's tegelijk */
+  const chooseContract = (c: 'dyn2027' | 'vast2027') => {
+    setContract2027(c);
+    if (startpunt) update((s) => metContract(s, startpunt, presetMap[c]));
+  };
   const goalData = useMemo(() => {
     if (tab !== 'doel' || !startpunt || !data || !presetMap.nu || !presetMap.vast2027 || !presetMap.dyn2027) return null;
     return {
@@ -508,15 +456,11 @@ export default function App() {
     );
   }
 
-  const controls = (
+  const assumptions = (
     <ControlsPanel
       scenario={scenario}
-      reference={startpunt}
+      reference={maakBasis(startpunt, presetMap.dyn2027)}
       onChange={update}
-      presets={presets}
-      activePreset={activePreset}
-      onPreset={(p) => applyPreset(p)}
-      onReset={() => setScenario(startpunt)}
       location={location}
       onLocation={(l) => {
         setLocation(l);
@@ -561,11 +505,11 @@ export default function App() {
           ))}
         </nav>
         <div className="side-foot">
-          <div className={`live-chip ${live.data?.mode === 'live' ? 'is-live' : ''}`}>
+          <div className={`live-chip ${meter ? 'is-live' : ''}`}>
             <span className="live-dot" aria-hidden="true" />
             <span className="live-text">
-              <small>{live.data?.mode === 'live' ? 'Meter live' : 'Meter mock'}</small>
-              {live.data?.mode === 'live' && <strong>{(live.data.importW - live.data.exportW >= 0 ? '' : '−') + fmt.one(Math.abs(live.data.importW - live.data.exportW) / 1000)} kW</strong>}
+              <small>{meter ? 'Meter live' : live.data?.mode === 'mock' ? 'Meter mock' : live.data || live.error ? 'Meter niet bereikbaar' : 'Meter laden'}</small>
+              {meter && <strong>{(meter.importW - meter.exportW >= 0 ? '' : '−') + fmt.one(Math.abs(meter.importW - meter.exportW) / 1000)} kW</strong>}
             </span>
           </div>
           <span className={`side-note ${notas?.mock ? 'is-warn' : ''}`}>{notas?.mock ? 'Jaarnota mock' : `Afgestemd op ${target?.label ?? 'je metingen'}`}</span>
@@ -582,19 +526,16 @@ export default function App() {
         <div className="page-meta">
           <span className="pill">All-electric{notas?.locatie ? ` · ${notas.locatie.plaats}` : ''}</span>
           <span className="pill">{startpunt.zon.panelen} zonnepanelen</span>
-          {live.data?.mode === 'live' && (
+          {meter && (
             <span className="pill pill-live">
               <span className="live-dot" aria-hidden="true" />
-              {live.data.importW - live.data.exportW >= 0 ? 'Van het net' : 'Terug aan het net'}{' '}
-              <strong>{fmt.one(Math.abs(live.data.importW - live.data.exportW) / 1000)} kW</strong>
+              {meter.importW - meter.exportW >= 0 ? 'Van het net' : 'Terug aan het net'} <strong>{fmt.one(Math.abs(meter.importW - meter.exportW) / 1000)} kW</strong>
             </span>
           )}
         </div>
       </header>
 
-      <div className={`layout ${tab === 'scenarios' ? '' : 'no-controls'}`}>
-        {tab === 'scenarios' && controls}
-
+      <div className="layout no-controls">
         <main id="inhoud" tabIndex={-1} className={`content ${loading ? 'refreshing' : ''}`}>
           {error && <p className="error-line">{error}</p>}
 
@@ -607,12 +548,13 @@ export default function App() {
               statusQuo2027={road.statusQuo2027}
               withPlans2027={road.end}
               contract={contract2027}
-              onContract={setContract2027}
+              onContract={chooseContract}
               steps={road.steps}
               plansOn={plansOn}
               onTogglePlan={(id) => update((s) => setPlan(s, startpunt, id, !planOn(s, startpunt, id)))}
               insights={insights}
               onTab={setTab}
+              keuzeContract={keuzeContract}
               nowOutcome={reference}
               plannedOutcome={outcome}
             />
@@ -653,13 +595,14 @@ export default function App() {
 
           {tab === 'verbruik' && (
             <>
+              <SeizoenenCard contract={keuzeContract} />
               <WhereCard />
-              <ConsumptionChart outcome={outcome} pricePerKwh={pricePerKwh} pelletPrijsPerKg={(deferred ?? scenario).verbruik.pellet.prijsPerKg} />
+              <ConsumptionChart outcome={reference} pricePerKwh={pricePerKwh} pelletPrijsPerKg={startpunt.verbruik.pellet.prijsPerKg} />
               <div className="span-2">
-                <MonthlyChart outcome={outcome} measured={measured} defaultYear={target?.monthly?.year} />
+                <MonthlyChart outcome={reference} measured={measured} defaultYear={target?.monthly?.year} />
               </div>
               <WeatherCheck />
-              <DayView outcome={outcome} scenario={deferred ?? scenario} priceYear={data.priceYear} day={day} onDay={setDay} />
+              <DayView outcome={reference} scenario={startpunt} priceYear={data.priceYear} day={day} onDay={setDay} />
             </>
           )}
 
@@ -678,40 +621,22 @@ export default function App() {
           {tab === 'batterij' && <BatteryPage vasteDeel={(presetMap.dyn2027?.apply(startpunt).contract.opslag ?? 0.018) + startpunt.belasting.energiebelasting} />}
 
           {tab === 'scenarios' && (
-            <>
-              <Summary
-                outcome={outcome}
-                reference={reference}
-                scenario={deferred ?? scenario}
-                scenarioLabel={describe(deferred ?? scenario)}
-                investments={investments}
-                termijnbedrag={termijnbedrag ?? 0}
-                onTermijnbedrag={setTermijnbedrag}
-                settlement={settlement}
-              />
-              <CostBreakdown outcome={outcome} reference={reference} />
-              {plans && (
-                <PlansCard
-                  rows={plans.rows}
-                  total={plans.total}
-                  columns={planPresets.map((p) => (p.short === 'Nu' ? 'Nu (2026)' : p.short))}
-                  onApplyPlans={() => update((s) => applyMyPlans(s, startpunt))}
-                  onRevert={() => update((s) => revertAll(s, startpunt))}
-                />
-              )}
-              <ComparePanel
-                rows={matrix}
-                batteryLabel={`${fmt.one(scenario.batterij.capaciteitKwh)} kWh`}
-                current={outcome.total}
-                saved={savedWithTotals}
-                onApply={applyPreset}
-                onSave={(name) =>
-                  setSaved((list) => [...list, { id: crypto.randomUUID(), name, scenario: clone(scenario), total: outcome.total }])
-                }
-                onLoad={(s) => setScenario(clone(s.scenario))}
-                onDelete={(id) => setSaved((list) => list.filter((s) => s.id !== id))}
-              />
-            </>
+            <ScenariosPage
+              scenario={scenario}
+              deferred={deferred ?? scenario}
+              outcome={outcome}
+              start={startpunt}
+              contracts={contracts2027}
+              contract={contract2027}
+              onContract={chooseContract}
+              data={data}
+              onChange={update}
+              onReset={() => {
+                setContract2027('dyn2027');
+                setScenario(maakBasis(startpunt, presetMap.dyn2027));
+              }}
+              assumptions={assumptions}
+            />
           )}
 
           {tab === 'leveranciers' &&

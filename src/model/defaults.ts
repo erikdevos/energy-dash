@@ -90,8 +90,8 @@ export const BASE_SCENARIO: Scenario = {
     verwarmingKwh: 1800, // aanname: elektrische radiatoren, wordt geschaald op de jaarnota's
     isolatieBesparing: 0,
     aircoAandeel: 0,
-    aircoScop: 4.5, // fabrikanten noemen vaak SCOP 5,0; in de praktijk iets lager
-    aircoVermogenKw: 4.0, // airco van 3,5 kW (koelen) levert ca. 4,0 kW verwarming
+    aircoScop: PROFILE.airco.scop, // fabrikanten noemen vaak SCOP 5,0; in de praktijk bij 0-5 graden vaak 3,0-4,0
+    aircoVermogenKw: PROFILE.airco.vermogenKw, // airco van 3,5 kW (koelen) levert ca. 4,0 kW verwarming
     // Pelletkachel zodra het koud wordt (daggemiddelde onder de drempel) als je thuis bent; 's nachts en als je weg bent
     // verwarmen de radiatoren. Drempel en aandeel zijn voorbeeldwaarden: stem ze af op je eigen dagverbruik. Prijs is een aanname.
     pellet: { aan: true, onderTemp: 14, aandeel: 0.85, overdagWerkdagen: true, prijsPerKg: 0.4 },
@@ -119,11 +119,11 @@ export const BASE_SCENARIO: Scenario = {
   },
   batterij: {
     aan: false,
-    capaciteitKwh: 10,
-    vermogenKw: 5,
-    rendement: 0.9,
+    capaciteitKwh: PROFILE.batterij.capaciteitKwh,
+    vermogenKw: PROFILE.batterij.vermogenKw,
+    rendement: PROFILE.batterij.rendement,
     strategie: 'dynamisch',
-    aanschafprijs: 5000, // aanname, indicatief incl. installatie
+    aanschafprijs: PROFILE.batterij.aanschafprijs,
   },
 };
 

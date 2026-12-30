@@ -110,6 +110,9 @@ export interface LiveReading {
   error?: string;
 }
 
+/** Is er echt een meting? Zonder verbinding sinds de start stuurt de server alleen nullen met een foutmelding. */
+export const hasReading = (r: LiveReading | null): r is LiveReading => !!r && r.meter.importT1 + r.meter.importT2 > 0;
+
 export interface HistoryBucket {
   /** begin van het vak, ISO */
   t: string;

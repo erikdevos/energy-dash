@@ -1,5 +1,6 @@
 import { run } from './costs';
 import { KEUZE, priceLabel, type ContractPreset } from './defaults';
+import { BATTERIJ, FLEX_OVERDAG, metBatterij } from './keuzes';
 import type { Settlement } from './settlement';
 import type { Outcome, Scenario, YearData } from './types';
 
@@ -45,7 +46,7 @@ export function buildInsights({ scenario, start, nowOutcome, presets, data, sett
     tone: 'info',
     title: 'Vanaf 2027 betaal je bij Zonneplan ongeveer dit per jaar',
     value: eur(dyn),
-    text: `volgens het model, met de beursprijzen van ${priceLabel(data.priceYear)} en een gewone winter. Het voorschot uit je aanbod is ${eur(KEUZE.voorschotPerMaand)} per maand (${eur(KEUZE.jaarkostenAanbod)} per jaar). Een koudere winter of een stilstaande pelletkachel kost al gauw € 150 tot € 200 extra: zie de kaart hieronder.`,
+    text: `volgens het model met de plannen die aan staan, de beursprijzen van ${priceLabel(data.priceYear)} en een gewone winter. Het voorschot uit je aanbod is ${eur(KEUZE.voorschotPerMaand)} per maand (${eur(KEUZE.jaarkostenAanbod)} per jaar). Een koudere winter of een stilstaande pelletkachel kost al gauw € 150 tot € 200 extra: zie de kaart hieronder.`,
     tab: 'scenarios',
   });
 
@@ -76,7 +77,7 @@ export function buildInsights({ scenario, start, nowOutcome, presets, data, sett
   });
 
   // 4. Verschuiven naar overdag
-  const shifted = { ...scenario, verbruik: { ...scenario.verbruik, flexNaarZon: Math.max(scenario.verbruik.flexNaarZon, 0.7) } };
+  const shifted = { ...scenario, verbruik: { ...scenario.verbruik, flexNaarZon: Math.max(scenario.verbruik.flexNaarZon, FLEX_OVERDAG) } };
   const notShifted = { ...scenario, verbruik: { ...scenario.verbruik, flexNaarZon: start.verbruik.flexNaarZon } };
   const shiftNow = cost(notShifted, presets.nu) - cost(shifted, presets.nu);
   const shift2027 = cost(notShifted, presets.dyn2027) - cost(shifted, presets.dyn2027);
@@ -91,17 +92,17 @@ export function buildInsights({ scenario, start, nowOutcome, presets, data, sett
 
   // 6. Batterij
   if (!scenario.batterij.aan) {
-    const withBat = { ...scenario, batterij: { ...scenario.batterij, aan: true } };
+    const withBat = metBatterij(scenario);
     const batSaving = dyn - cost(withBat, presets.dyn2027);
-    const years = batSaving > 0 ? scenario.batterij.aanschafprijs / batSaving : Infinity;
+    const years = batSaving > 0 ? BATTERIJ.aanschafprijs / batSaving : Infinity;
     out.push({
       id: 'batterij',
       tone: years < 10 ? 'good' : 'info',
-      title: `Thuisbatterij (${scenario.batterij.capaciteitKwh.toLocaleString('nl-NL')} kWh): pas interessant vanaf 2027`,
+      title: `Thuisbatterij van ${BATTERIJ.nominaalKwh} kWh: interessant vanaf 2027`,
       value: `${eur(batSaving)} per jaar`,
       text:
         batSaving > 0
-          ? `besparing met dynamisch contract; terugverdiend in ca. ${Math.round(years)} jaar bij ${eur(scenario.batterij.aanschafprijs)} (prijs is een aanname).`
+          ? `besparing met dynamisch contract; terugverdiend in ca. ${Math.round(years)} jaar bij ${eur(BATTERIJ.aanschafprijs)}, bij perfecte aansturing.`
           : 'levert in jouw situatie niets op.',
       tab: 'scenarios',
     });

@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { api, type LiveReading, type MeterCheckData } from '../lib/api';
+import { api, hasReading, type LiveReading, type MeterCheckData } from '../lib/api';
 import { useNow, usePoll } from '../lib/usePoll';
 import { Card } from './Card';
 import { StackedColumns } from './charts/StackedColumns';
@@ -74,7 +74,7 @@ export function MetersPage({ live }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const days = useMemo(() => [...(data?.days ?? [])].reverse(), [data]);
 
-  const r = live.data;
+  const r = hasReading(live.data) ? live.data : null;
   const hours = data?.hours ?? [];
   const last = hours[hours.length - 1];
   const known = hours.filter((h) => h.sImp !== null).length;
@@ -89,7 +89,7 @@ export function MetersPage({ live }: Props) {
     <MeterCard
       name="Sparky"
       about="Live, via je eigen netwerk."
-      status={!r && !live.error ? { tone: '', text: 'Laden' } : r?.mode === 'mock' ? { tone: 'warn', text: 'Voorbeelddata' } : sparkyOk ? { tone: 'live', text: 'Live' } : { tone: 'warn', text: 'Geen verse meting' }}
+      status={!live.data && !live.error ? { tone: '', text: 'Laden' } : r?.mode === 'mock' ? { tone: 'warn', text: 'Voorbeelddata' } : sparkyOk ? { tone: 'live', text: 'Live' } : { tone: 'warn', text: r ? 'Geen verse meting' : 'Niet bereikbaar' }}
       valueLabel={net >= 0 ? 'Nu van het net' : 'Nu terug naar het net'}
       value={r ? watt(Math.abs(net)) : '-'}
       rows={[

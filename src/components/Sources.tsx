@@ -1,3 +1,5 @@
+import { KOZIJNEN_UITGEVOERD } from '../model/defaults';
+import { AIRCO, BATTERIJ } from '../model/keuzes';
 import { Card } from './Card';
 
 const SOURCES: Array<[string, string, string]> = [
@@ -15,6 +17,8 @@ const SOURCES: Array<[string, string, string]> = [
   ['Chargee Sparky Local API v1.1', 'Chargee support', 'https://support.chargee.energy/en/articles/14525475-how-do-i-use-sparky-s-local-api'],
 ];
 
+const nl = (v: number) => v.toLocaleString('nl-NL');
+
 const ASSUMPTIONS = [
   'Verbruiksprofielen (huishouden, wasmachine, warmtepomp, boiler) zijn gemodelleerde vormen, geen meetdata. Ze worden geschaald op je jaarnota\'s.',
   'Opwek en verbruik zijn afgestemd op je Greenchoice-jaarnota\'s. De opwek staat niet op de nota en is geschat uit afname en teruglevering, tot je de omvormeropbrengst invult.',
@@ -23,8 +27,8 @@ const ASSUMPTIONS = [
   'De slimme batterij en de auto op goedkoopste uren kennen de prijzen en de zon van de komende 24 uur vooraf. In het echt valt de besparing daarom iets lager uit.',
   'EPEX-prijzen zijn uurgemiddelden. Sinds oktober 2025 rekent de markt per kwartier.',
   'Of terugleverkosten de vergoeding onder de wettelijke 50%-grens mogen drukken, is nog niet duidelijk. Het model telt ze gewoon op.',
-  'De batterijprijs van € 5.000 en de airco-prijs van € 3.000 zijn indicatief. Slijtage en vervanging zitten niet in de terugverdientijd.',
-  'Airco: SCOP 4,5 (fabrikanten geven vaak 5,0), max. 4,0 kW warmte; de rest via de radiatoren. Kozijnen: 15% minder warmtevraag is een schatting.',
+  `De batterij is ${BATTERIJ.nominaalKwh} kWh (${nl(BATTERIJ.capaciteitKwh)} bruikbaar), ${nl(BATTERIJ.vermogenKw)} kW en ${Math.round(BATTERIJ.rendement * 100)}% rendement, voor € ${BATTERIJ.aanschafprijs.toLocaleString('nl-NL')}. De airco-prijs van € 3.000 is indicatief. Stand-by, slijtage en vervanging zitten niet in de terugverdientijd.`,
+  `Airco: neemt ${Math.round(AIRCO.aandeel * 100)}% van de warmte over, SCOP ${nl(AIRCO.scop)} (fabrikanten geven vaak 5,0), max. ${nl(AIRCO.vermogenKw)} kW warmte; de rest via de radiatoren.${KOZIJNEN_UITGEVOERD > 0 ? ` Kozijnen: ${Math.round(KOZIJNEN_UITGEVOERD * 100)}% minder warmtevraag is een schatting.` : ''}`,
 ];
 
 interface ZonInfo {

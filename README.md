@@ -41,7 +41,7 @@ De onderdelen staan in een zijbalk (op een telefoon als scrollbare navigatie). L
 - **Nu:** live meter met vermogen per fase en advies, de verwachte eindnota, de stroomprijzen van vandaag en morgen, en "Slim inplannen" (beste starttijd voor vaatwasser, wasmachine en droger, als percentage goedkoper).
 - **Verbruik:** verbruik per onderdeel per maand met een periodekeuze (ook over de jaarwisseling), als kolommen of treemap, model tegen meting per maand en het dagbeeld per uur.
 - **Thuisbatterij:** lading, laden en leveren van de Indevolt, met het verloop per kwartier, het rendement per vermogen, de stand-by en de totalen per dag. Zonder koppeling staat er een duidelijk aangeduid voorbeeld.
-- **Scenario's:** de speeltuin met alle schuifjes, contractvergelijking en bewaarde scenario's.
+- **Scenario's:** 2027 met de keuzes die al gemaakt zijn (contract, airco, batterij) als basis, en daaronder schakelaars voor wat nog open is, met het effect per jaar en de terugverdientijd. Tarieven en andere aannames staan ingeklapt onderaan. De gekozen airco en batterij stel je in `src/model/profile.local.ts` in; Overzicht en Doel 2027 rekenen met dezelfde waarden (`src/model/keuzes.ts`).
 - **Leveranciers:** contracten en aanbieders voor na de saldering.
 - **Apparaten:** wat elk apparaat verbruikt, op welke fase(s) het hangt, dagbalans en Adax-metingen; de lijst ook als treemap.
 - **Gegevens:** afstemming op jaarnota's en maanddata, bronnen en aannames.
@@ -132,6 +132,14 @@ De kaart "Verbruik per dag" gebruikt de dagtotalen van Adax zelf, dus die klopt 
 ### Waar blijft de stroom
 
 Bovenaan de tab Verbruik staat het huisverbruik per week (kWh per dag), verdeeld in wat we meten (de Adax-radiatoren per kamer, uit hun dagtotalen) en wat we afleiden: de basis, aangenomen op het gemiddelde huisverbruik van juni tot en met augustus, en de rest als verschil. Gemeten posten staan effen, afgeleide gestreept. Het huisverbruik komt uit de meterstanden en de opwek van de omvormer. Het is bewust per week: per dag schommelt het verschil te veel, omdat de Adax-dag van 04:00 tot 04:00 loopt en de standen van de leverancier op hele kWh zijn afgerond.
+
+### Kosten per maand
+
+De kaart "Wat kost elke maand echt?" op het Overzicht rekent de laatste twaalf kalendermaanden na bij je gekozen contract, tegen de beursprijs van elk uur en zonder saldering, en zet er je voorschot naast (`src/model/maandkosten.ts`). De kWh per dag komen uit de meterstanden, en voor de dagen daarna uit de P1-meter. Uren waarin de P1-meter niet liep, krijgen wat er van die dag overblijft, apart voor normaal en dal, verdeeld naar je gemiddelde dagverloop en de zon. Welk deel echt per uur gemeten is, staat onder de grafiek en in de tabel. Narekenen: `npx tsx scripts/check-maandkosten.ts` terwijl het dashboard draait.
+
+### Jaren naast elkaar, per seizoen
+
+De kaart bovenaan de tab Verbruik zet maximaal vier jaren naast elkaar: afname, huisverbruik, opwek of teruglevering per seizoen (`src/model/seizoenen.ts`). Loopt een seizoen nog, dan tellen alle jaren tot en met dezelfde datum. Een periode waarvan minder dan 95% van de dagen gemeten is, blijft weg. Daaronder staat wat elk jaar bij je gekozen contract zou kosten tegen de prijzen van de laatste twaalf maanden: de kWh van elke maand maal de gemiddelde prijs van die maand uit de kaart "Wat kost elke maand echt?". Dat is een schatting, bedoeld om het verschil in verbruik te zien zonder het verschil in prijs.
 
 ### Winterrisico en Daikin
 

@@ -1,14 +1,15 @@
+import { MaandKostenCard } from '../MaandKostenCard';
 import { WinterRiskCard } from '../WinterRiskCard';
 import { KEUZE } from '../../model/defaults';
 import { useState } from 'react';
 import type { Insight } from '../../model/insights';
 import { PLAN_LABELS, PLAN_ORDER, type PlanId, type Step } from '../../model/overview';
 import type { Settlement } from '../../model/settlement';
-import type { Outcome } from '../../model/types';
+import type { Outcome, Scenario } from '../../model/types';
 import { Card } from '../Card';
 import { Segmented } from '../controls';
 import { fmt } from '../charts/scale';
-import { TermijnInput } from '../Summary';
+import { TermijnInput } from '../TermijnInput';
 import { EnergySplit } from './EnergySplit';
 import { Waterfall } from './Waterfall';
 import { Rich } from '../Rich';
@@ -31,6 +32,8 @@ interface Props {
   onTogglePlan: (id: PlanId) => void;
   insights: Insight[];
   onTab: (t: Tab) => void;
+  /** je gekozen contract vanaf 2027, voor de kosten per maand op je eigen metingen */
+  keuzeContract: Scenario | null;
   nowOutcome: Outcome;
   plannedOutcome: Outcome | null;
 }
@@ -41,7 +44,8 @@ export function Overview(p: Props) {
   const anyPlan = Object.values(p.plansOn).some(Boolean);
   const [splitView, setSplitView] = useState<'balken' | 'treemap'>('balken');
   const s = p.settlement;
-  const delta = p.statusQuo2027 - p.now;
+  // hoort bij het bedrag in de titel: met je plannen als die aan staan
+  const delta = (anyPlan ? p.withPlans2027 : p.statusQuo2027) - p.now;
   // het plan dat het meest oplevert, van de plannen die aanstaan
   const bestPlan = p.steps.filter((x) => x.kind === 'delta' && x.toggle?.on && x.value < 0).sort((a, b) => a.value - b.value)[0];
   return (
@@ -174,6 +178,8 @@ export function Overview(p: Props) {
           </article>
         ))}
       </section>
+
+      {p.keuzeContract && <MaandKostenCard contract={p.keuzeContract} />}
 
       <WinterRiskCard />
 

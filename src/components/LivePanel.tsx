@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { api, type HistoryBucket, type HistoryResponse, type LiveReading } from '../lib/api';
+import { api, hasReading, type HistoryBucket, type HistoryResponse, type LiveReading } from '../lib/api';
 import { bucketCost, contractAt, dayKeyNL, type UsageContracts } from '../lib/usageCost';
 import { useNow, usePoll } from '../lib/usePoll';
 import { Card } from './Card';
@@ -106,7 +106,7 @@ export function LivePanel({ live, dalVanafUur, contracts }: Props) {
   const fetchRes = unit === 'eur' ? Math.min(res, 60) : res;
   const fetchHistory = useCallback(() => api.history(days, fetchRes), [days, fetchRes]);
   const hist = usePoll<HistoryResponse>(fetchHistory, 60_000);
-  const r = live.data;
+  const r = hasReading(live.data) ? live.data : null;
   const net = r ? r.importW - r.exportW : 0;
   const daily = res === 1440;
   const raw = hist.data?.res === fetchRes ? hist.data.buckets : [];
@@ -191,7 +191,7 @@ export function LivePanel({ live, dalVanafUur, contracts }: Props) {
         </>
       }
     >
-      {(live.error || r?.error) && <p className="error-line">Geen verbinding met de meter: {live.error ?? r?.error}</p>}
+      {(live.error || live.data?.error) && <p className="error-line">Geen verbinding met de meter. {r ? `Laatste meting: ${new Date(r.ts).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : 'Dit kan als je computer niet op je thuisnetwerk zit.'}</p>}
       {advice && <p className={`advice tone-${advice.tone}`}>{advice.text}</p>}
       <div className="live-grid">
         <div className="live-now">

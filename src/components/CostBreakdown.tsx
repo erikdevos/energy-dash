@@ -1,5 +1,4 @@
 import type { Outcome } from '../model/types';
-import { Card } from './Card';
 import { fmt } from './charts/scale';
 
 /** Kostenopbouw als lijst: kosten naar rechts, opbrengsten naar links vanaf één nullijn. */
@@ -8,7 +7,8 @@ export function CostBreakdown({ outcome, reference }: { outcome: Outcome; refere
   const max = Math.max(...outcome.costs.map((l) => Math.abs(l.eur)), 1);
   const refByKey = new Map(reference.costs.map((l) => [l.key, l.eur]));
   return (
-    <Card title="Kostenopbouw" subtitle="Per jaar, incl. BTW. Rechts betaal je, links krijg je terug." className="span-2">
+    <>
+      <p className="hint">Per jaar, incl. BTW. Rechts betaal je, links krijg je terug. De laatste kolom is het verschil met je basis.</p>
       <div className="breakdown">
         {lines.map((l) => {
           const w = (Math.abs(l.eur) / max) * 50;
@@ -35,9 +35,9 @@ export function CostBreakdown({ outcome, reference }: { outcome: Outcome; refere
           <span className="breakdown-label">Totaal</span>
           <span />
           <span className="breakdown-value">{fmt.eurTerug(outcome.total)}</span>
-          <span className="breakdown-diff muted">t.o.v. start</span>
+          <span className="breakdown-diff muted">t.o.v. basis</span>
         </div>
       </div>
-    </Card>
+    </>
   );
 }

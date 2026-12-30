@@ -1,0 +1,129 @@
+/* Scenario's: basis voor 2027, open keuzes en ingeklapte aannames */
+.keuze-hero {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 16px 32px;
+}
+.keuze-totaal .hero-sub {
+  margin: 4px 0 8px;
+}
+.keuze-delta {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.keuze-delta.good,
+.keuze-effect.good {
+  color: var(--good-ink);
+}
+.keuze-delta.bad,
+.keuze-effect.bad {
+  color: var(--bad-ink);
+}
+.keuze-kop {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 650;
+}
+.keuzes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.keuzes-open {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  column-gap: 32px;
+}
+.keuzes-open + .hint {
+  margin: 14px 0 0;
+}
+.keuze {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+}
+.keuze-hero .keuze:last-child {
+  border-bottom: 0;
+}
+.keuze label {
+  display: grid;
+  gap: 1px;
+  cursor: pointer;
+}
+.keuze label strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.keuze small {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.keuze-uitkomst {
+  display: grid;
+  gap: 1px;
+  max-width: 190px;
+  text-align: right;
+}
+.keuze-effect {
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.keuze-effect.muted {
+  font-size: 12.5px;
+  font-weight: 450;
+  color: var(--text-muted);
+}
+.keuze.is-blocked label {
+  cursor: default;
+  opacity: 0.6;
+}
+.keuze.is-blocked .switch {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.keuze-fold > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 650;
+}
+.keuze-fold > summary small {
+  font-size: 12.5px;
+  font-weight: 450;
+  color: var(--text-muted);
+}
+.keuze-fold[open] > summary {
+  margin-bottom: 16px;
+}
+.keuze-fold .breakdown {
+  margin-top: 16px;
+}
+.assumptions {
+  columns: 340px 3;
+  column-gap: 32px;
+}
+.assumptions > * {
+  break-inside: avoid;
+}
+
+@media (max-width: 760px) {
+  .keuze-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .keuze {
+    gap: 12px;
+  }
+  .keuze-uitkomst {
+    max-width: 130px;
+  }
+}

@@ -1,5 +1,7 @@
 import { run } from './costs';
 import type { ContractPreset } from './defaults';
+import { AIRCO, FLEX_OVERDAG, metAirco, metBatterij } from './keuzes';
+import { PROFILE } from './profile';
 import type { Scenario, YearData } from './types';
 
 /*
@@ -26,8 +28,8 @@ export function levers(start: Scenario): Lever[] {
       id: 'overdag',
       label: 'Was, droger en vaatwasser overdag',
       soort: 'gedrag',
-      detail: '90% tussen 11 en 15 uur, als de zon schijnt',
-      apply: (s) => v(s, { flexNaarZon: Math.max(b.flexNaarZon, 0.9) }),
+      detail: `${Math.round(FLEX_OVERDAG * 100)}% tussen 11 en 15 uur, als de zon schijnt`,
+      apply: (s) => v(s, { flexNaarZon: Math.max(b.flexNaarZon, FLEX_OVERDAG) }),
     },
     {
       id: 'boilertimer',
@@ -47,8 +49,8 @@ export function levers(start: Scenario): Lever[] {
       id: 'airco',
       label: 'Airco',
       soort: 'besloten',
-      detail: 'hangt in de woonkamer en neemt 55% van de warmte over, SCOP 4,0',
-      apply: (s) => v(s, { aircoAandeel: Math.max(b.aircoAandeel, 0.55), aircoScop: 4.0, aircoVermogenKw: 4 }),
+      detail: `in de woonkamer, neemt ${Math.round(AIRCO.aandeel * 100)}% van de warmte over, SCOP ${AIRCO.scop.toLocaleString('nl-NL')}`,
+      apply: metAirco,
     },
     {
       id: 'wpboiler',
@@ -61,8 +63,8 @@ export function levers(start: Scenario): Lever[] {
       id: 'batterij',
       label: 'Thuisbatterij',
       soort: 'investering',
-      detail: 'slim laden en ontladen op uurprijzen',
-      apply: (s) => ({ ...s, batterij: { ...s.batterij, aan: true, strategie: 'dynamisch' } }),
+      detail: `${PROFILE.batterij.nominaalKwh} kWh op een stopcontact, slim laden en ontladen op uurprijzen`,
+      apply: metBatterij,
     },
   ];
 }

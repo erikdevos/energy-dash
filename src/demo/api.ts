@@ -197,7 +197,7 @@ function droger(): DryerData {
 function meterDagen(): MeterDagen {
   const days: MeterDagen['days'] = [];
   const today = dayStart(Date.now());
-  for (let d = addDays(today, -420); d < today; d = addDays(d, 1)) {
+  for (let d = startTs(); d < today; d = addDays(d, 1)) {
     const t = dayTotals(d);
     days.push({
       d: dayKey(d),

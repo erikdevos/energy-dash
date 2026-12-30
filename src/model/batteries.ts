@@ -89,18 +89,3 @@ export const BATTERIJEN: BatteryModel[] = [
 
 /** Rendement (heen en terug) waarmee de vergelijking rekent; een aanname, geen fabrieksopgave. */
 export const BATTERIJ_RENDEMENT = 0.85;
-
-/** Instellingen voor het scenario, voor de eerste uitvoering van een model: bruikbare capaciteit, vermogen op een eigen groep (of stopcontact), prijs. */
-export function batteryScenario(id: string, groep: boolean) {
-  const m = BATTERIJEN.find((x) => x.id === id);
-  const c = m?.configs[0];
-  if (!m || !c || c.prijs === null) return null;
-  return {
-    aan: true,
-    capaciteitKwh: c.bruikbaar ?? c.kwh,
-    vermogenKw: groep && m.kwGroep ? m.kwGroep : m.kwStopcontact,
-    rendement: BATTERIJ_RENDEMENT,
-    strategie: 'dynamisch' as const,
-    aanschafprijs: c.prijs,
-  };
-}

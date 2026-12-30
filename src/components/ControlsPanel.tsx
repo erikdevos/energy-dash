@@ -1,5 +1,4 @@
-import { batteryScenario } from '../model/batteries';
-import { NETBEHEER, priceLabel, PVGIS_YEAR, ROLLING_PRICE_YEAR, ROLLING_WEATHER_YEAR, weatherLabel, type ContractPreset } from '../model/defaults';
+import { NETBEHEER, priceLabel, PVGIS_YEAR, ROLLING_PRICE_YEAR, ROLLING_WEATHER_YEAR, weatherLabel } from '../model/defaults';
 import { evAnnualKwh, kwp } from '../model/simulate';
 import type { Scenario } from '../model/types';
 import type { Location } from '../lib/api';
@@ -10,10 +9,6 @@ interface Props {
   scenario: Scenario;
   reference: Scenario;
   onChange: (fn: (s: Scenario) => Scenario) => void;
-  presets: ContractPreset[];
-  activePreset: string | null;
-  onPreset: (p: ContractPreset) => void;
-  onReset: () => void;
   location: Location;
   onLocation: (l: Location) => void;
   priceYear: number;
@@ -36,38 +31,8 @@ export function ControlsPanel(p: Props) {
   const c = s.contract;
 
   return (
-    <aside className="controls" aria-label="Scenario-instellingen">
-      <div className="controls-head">
-        <h2>Speel met je scenario</h2>
-        <button type="button" className="ghost-btn" onClick={p.onReset}>
-          Terug naar startpunt
-        </button>
-      </div>
-
-      <div className="preset-grid">
-        {p.presets.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            className={`preset ${p.activePreset === preset.id ? 'active' : ''}`}
-            onClick={() => p.onPreset(preset)}
-          >
-            <strong>{preset.short}</strong>
-            <span>{preset.label}</span>
-          </button>
-        ))}
-      </div>
-
-      <Section title="Regels en belasting" badge={s.regime === 'saldering' ? 'met saldering' : 'zonder saldering'}>
-        <Segmented
-          label="Salderingsregeling"
-          value={s.regime}
-          options={[
-            { value: 'saldering', label: 'Met (t/m 2026)' },
-            { value: 'geenSaldering', label: 'Zonder (vanaf 2027)' },
-          ]}
-          onChange={(v) => onChange((prev) => ({ ...prev, regime: v }))}
-        />
+    <div className="assumptions">
+      <Section title="Regels en belasting" badge={`${eur3(s.belasting.energiebelasting)} per kWh`} defaultOpen={false}>
         {s.regime === 'geenSaldering' && c.type === 'vast' && (
           <Slider
             label="Wettelijke minimumvergoeding"
@@ -122,15 +87,7 @@ export function ControlsPanel(p: Props) {
         />
       </Section>
 
-      <Section title="Contract" badge={c.type === 'vast' ? 'vast' : 'dynamisch'}>
-        <Segmented
-          value={c.type}
-          options={[
-            { value: 'vast', label: 'Vast / variabel' },
-            { value: 'dynamisch', label: 'Dynamisch' },
-          ]}
-          onChange={upd('contract', 'type')}
-        />
+      <Section title="Contract" badge={c.type === 'vast' ? 'vast of variabel' : 'dynamisch'} defaultOpen={false}>
         {c.type === 'vast' ? (
           <>
             <Slider
@@ -231,7 +188,7 @@ export function ControlsPanel(p: Props) {
         />
       </Section>
 
-      <Section title="Zonnepanelen" badge={`${fmt.one(kwp(s))} kWp`}>
+      <Section title="Zonnepanelen" badge={`${fmt.one(kwp(s))} kWp`} defaultOpen={false}>
         <Slider
           label="Aantal panelen"
           value={s.zon.panelen}
@@ -281,7 +238,7 @@ export function ControlsPanel(p: Props) {
         />
       </Section>
 
-      <Section title="Verbruik in huis" badge={kwh(s.verbruik.basisKwh + s.verbruik.flexKwh + s.verbruik.overigKwh)}>
+      <Section title="Verbruik in huis" badge={kwh(s.verbruik.basisKwh + s.verbruik.flexKwh + s.verbruik.overigKwh)} defaultOpen={false}>
         <Slider
           label="Huishouden (koken, licht, apparaten)"
           value={s.verbruik.basisKwh}
@@ -337,7 +294,7 @@ export function ControlsPanel(p: Props) {
         />
       </Section>
 
-      <Section title="Verwarmen en koelen" badge={s.verbruik.aircoAandeel > 0 ? `airco ${pct(s.verbruik.aircoAandeel)}` : 'radiatoren'}>
+      <Section title="Verwarmen en koelen" badge={s.verbruik.aircoAandeel > 0 ? `airco ${pct(s.verbruik.aircoAandeel)}` : 'radiatoren'} defaultOpen={false}>
         <Slider
           label="Warmtevraag per jaar"
           value={s.verbruik.verwarmingKwh}
@@ -431,7 +388,7 @@ export function ControlsPanel(p: Props) {
           label="Pelletkachel"
           checked={s.verbruik.pellet.aan}
           onChange={(aan) => onChange((prev) => ({ ...prev, verbruik: { ...prev.verbruik, pellet: { ...prev.verbruik.pellet, aan } } }))}
-          hint="Brandt op koude dagen als je thuis bent, nooit 's nachts. Die warmte kost geen stroom. Wijzig je dit, dan stemt het model zich opnieuw af op je metingen."
+          hint="Brandt op koude dagen als je thuis bent, nooit 's nachts. Die warmte kost geen stroom. Uitzetten rekent door wat het kost als hij stil blijft staan. Wijzig je hieronder wanneer hij brandt, dan stemt het model zich opnieuw af op je metingen."
         />
         {s.verbruik.pellet.aan && (
           <>
@@ -486,7 +443,7 @@ export function ControlsPanel(p: Props) {
         />
       </Section>
 
-      <Section title="Warm water" badge={s.verbruik.boiler === 'huidig' ? 'oude boiler' : s.verbruik.boiler === 'nieuw' ? 'nieuwe boiler' : 'warmtepompboiler'}>
+      <Section title="Warm water" badge={s.verbruik.boiler === 'huidig' ? 'oude boiler' : s.verbruik.boiler === 'nieuw' ? 'nieuwe boiler' : 'warmtepompboiler'} defaultOpen={false}>
         <Slider
           label="Stroom huidige boiler per jaar"
           value={s.verbruik.warmwaterKwh}
@@ -577,20 +534,7 @@ export function ControlsPanel(p: Props) {
 
       <Section title="Thuisbatterij" badge={s.batterij.aan ? `${fmt.one(s.batterij.capaciteitKwh)} kWh` : 'uit'} defaultOpen={false}>
         <Toggle label="Thuisbatterij" checked={s.batterij.aan} onChange={upd('batterij', 'aan')} />
-        <div className="battery-presets">
-          <button
-            type="button"
-            className="ghost-btn"
-            onClick={() => {
-              const b = batteryScenario('marstek-venus-e-3', true);
-              if (b) onChange((prev) => ({ ...prev, batterij: b }));
-            }}
-          >
-            Marstek Venus E 3.0 invullen
-          </button>
-          <span className="hint">4,6 kWh bruikbaar, 2,5 kW op een eigen groep, € 1.099 (stand 1 december 2026) zonder installatie van de groep. Op een gewoon stopcontact: zet het vermogen op 0,8 kW.</span>
-        </div>
-        <Slider label="Capaciteit" value={s.batterij.capaciteitKwh} min={2} max={30} step={0.1} display={(v) => `${fmt.one(v)} kWh`} onChange={upd('batterij', 'capaciteitKwh')} />
+        <Slider label="Bruikbare capaciteit" value={s.batterij.capaciteitKwh} min={2} max={30} step={0.1} display={(v) => `${fmt.one(v)} kWh`} onChange={upd('batterij', 'capaciteitKwh')} />
         <Slider label="Vermogen" value={s.batterij.vermogenKw} min={0.5} max={11} step={0.1} display={(v) => `${fmt.one(v)} kW`} onChange={upd('batterij', 'vermogenKw')} />
         <Slider label="Rendement (heen en terug)" value={s.batterij.rendement} min={0.75} max={0.95} step={0.01} display={pct} onChange={upd('batterij', 'rendement')} />
         <Segmented
@@ -669,6 +613,6 @@ export function ControlsPanel(p: Props) {
           </label>
         </div>
       </Section>
-    </aside>
+    </div>
   );
 }

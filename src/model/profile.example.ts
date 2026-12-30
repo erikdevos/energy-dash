@@ -13,4 +13,15 @@ export const LOCAL: Profile = {
     jaarkostenAanbod: 703,
   },
   kozijnenUitgevoerd: 0,
+  airco: { aandeel: 0.55, scop: 4.0, vermogenKw: 4.0 },
+  batterij: {
+    naam: 'Thuisbatterij',
+    nominaalKwh: 4,
+    capaciteitKwh: 3.6,
+    vermogenKw: 0.8,
+    groepKw: 2,
+    rendement: 0.83,
+    aanschafprijs: 1100,
+    uitbreidingPrijs: 900,
+  },
 };

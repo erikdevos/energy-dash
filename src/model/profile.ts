@@ -16,6 +16,23 @@ export interface Profile {
   };
   /** besparing op de warmtevraag door nieuwe kozijnen (0-1), zit al in het startpunt */
   kozijnenUitgevoerd: number;
+  /** de gekozen airco: welk deel van de warmte hij overneemt, met welk seizoensrendement en vermogen */
+  airco: { aandeel: number; scop: number; vermogenKw: number };
+  /** de gekozen thuisbatterij; het model rekent met de bruikbare capaciteit */
+  batterij: {
+    naam: string;
+    /** capaciteit volgens de verkoper (kWh), alleen voor de naam op het scherm */
+    nominaalKwh: number;
+    capaciteitKwh: number;
+    /** vermogen op een gewoon stopcontact en op een eigen groep (kW) */
+    vermogenKw: number;
+    groepKw: number;
+    /** heen en terug (0-1) */
+    rendement: number;
+    aanschafprijs: number;
+    /** prijs van een extra module van dezelfde grootte */
+    uitbreidingPrijs: number;
+  };
 }
 
 /**

@@ -6,7 +6,7 @@ import type { Step } from '../model/overview';
 import type { Scenario, YearData } from '../model/types';
 import { Card } from './Card';
 import { Segmented } from './controls';
-import { TermijnInput } from './Summary';
+import { TermijnInput } from './TermijnInput';
 import { StackedColumns } from './charts/StackedColumns';
 import { Waterfall } from './overview/Waterfall';
 import { fmt } from './charts/scale';

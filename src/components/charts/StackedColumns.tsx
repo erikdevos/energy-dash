@@ -129,13 +129,15 @@ export function StackedColumns({
     const out: TooltipRow[] = [];
     const u = markers.up?.[i];
     const d = markers.down?.[i];
-    if (u !== null && u !== undefined) out.push({ color: 'var(--text-primary)', label: `${markers.label}: afname`, value: format(u), strong: true });
-    if (d !== null && d !== undefined) out.push({ color: 'var(--text-primary)', label: `${markers.label}: teruglevering`, value: format(-d), strong: !u });
+    // alleen met strepen aan beide kanten van de nullijn is het nodig te zeggen welke het is
+    const both = !!markers.up && !!markers.down;
+    if (u !== null && u !== undefined) out.push({ color: 'var(--text-primary)', label: both ? `${markers.label}: afname` : markers.label, value: format(u), strong: true });
+    if (d !== null && d !== undefined) out.push({ color: 'var(--text-primary)', label: both ? `${markers.label}: teruglevering` : markers.label, value: format(-d), strong: !u });
     return out;
   };
   const rows = (i: number): TooltipRow[] => [
     ...[...up].reverse().map((s) => ({ color: s.color, label: s.label, value: format(values[s.key][i]) })),
-    ...down.map((s) => ({ color: s.color, label: s.label, value: format(-values[s.key][i]) })),
+    ...down.map((s) => ({ color: s.color, label: s.label, value: format(-values[s.key][i] || 0) })), // || 0: geen "-0"
     ...markerRows(i),
     ...(extraRows ? extraRows(i) : []),
   ];
