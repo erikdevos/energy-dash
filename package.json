@@ -20,6 +20,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "collect": "node --env-file-if-exists=.env server/collect.ts",
+    "zonneplan:login": "node --env-file-if-exists=.env scripts/zonneplan-login.ts",
     "import-dagen": "tsx scripts/import-dagen.ts",
     "import-meterstanden": "tsx scripts/import-meterstanden.ts",
     "toets": "tsx scripts/toets-model.ts",

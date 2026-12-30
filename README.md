@@ -137,6 +137,15 @@ Bovenaan de tab Verbruik staat het huisverbruik per week (kWh per dag), verdeeld
 
 De kaart "Wat als de winter tegenvalt?" op het Overzicht rekent de laatste twaalf maanden na met de gemiddelde prijzen uit je Zonneplan-aanbod (afname incl. energiebelasting, teruglevering incl. zonnebonus, vaste kosten) en vervangt de winterperiode (1 november tot nu) door die van eerdere jaren. Zo zie je hoeveel een winter met meer afname kost, en hoeveel achterstand je op het voorschot opbouwt. Het rekent met vaste gemiddelden per kWh, dus zonder prijsverschil per uur. Het standaardplan Airco gaat uit van een Daikin in de woonkamer die 85% van de woonkamerradiator overneemt: 55% van de radiatorwarmte (de woonkamer is ca. 65% van de gemeten Adax-stroom), SCOP 4,0. De mobiele airco zit al in het gemeten zomerverbruik; het plan "Koelen" telt alleen extra koeling.
 
+### Tweede P1-meter (Zonneplan Connect)
+
+De kaart "Klopt de meting?" op de tab Gegevens legt een Zonneplan Connect naast de Sparky. Beide lezen dezelfde slimme meter uit, dus dit controleert of het dashboard niets mist, niet of de slimme meter goed meet. Uren waarin de Sparky niet werd uitgelezen (laptop in slaap) staan er met alleen het cijfer van Zonneplan.
+
+- De Connect heeft voor zover bekend geen lokale API. `server/zonneplan.ts` leest de uurcijfers terug via de API van de Zonneplan-app. Die is **onofficieel** en kan veranderen; de vorm komt uit de open integratie `fsaris/home-assistant-zonneplan-one`.
+- Koppelen doe je zelf, eenmalig: `npm run zonneplan:login`. Je e-mailadres wordt niet bewaard; de toegangssleutel staat in `data/zonneplan/koppeling.json` (niet in git, alleen voor jou leesbaar). Verwijder dat bestand om te ontkoppelen.
+- Elke 10 minuten halen we vandaag op, en oudere dagen (tot 30 dagen terug) tot ze ruim na afloop compleet zijn. De koppeling leest alleen.
+- Vergelijken gaat op meterstanden: tussen twee hele uren waarvan we de stand kennen, klopt het totaal ook als er daartussen niet gemeten is.
+
 ### Thuisbatterij (Indevolt)
 
 De tab Thuisbatterij leest een Indevolt uit via zijn lokale HTTP-API (poort 8080, zelf aan te zetten in de Indevolt-app). Geef de batterij in je router een vast IP-adres, zet dat als `INDEVOLT_HOST` in `.env` en herstart het dashboard en de collector. Zonder `INDEVOLT_HOST` toont de tab een verzonnen voorbeeld (`src/demo/battery.ts`); dat wordt nergens bewaard en telt nergens in mee.

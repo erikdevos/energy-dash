@@ -16,6 +16,7 @@ import { SolarCard } from './components/SolarCard';
 import { SolarPage } from './components/SolarPage';
 import { WhereCard } from './components/WhereCard';
 import { BatteryPage } from './components/BatteryPage';
+import { MeterCheckCard } from './components/MeterCheckCard';
 import { HeatingPage } from './components/HeatingPage';
 import { computeGoal } from './model/goal';
 import { AppliancesTab } from './components/AppliancesTab';
@@ -732,6 +733,7 @@ export default function App() {
 
           {tab === 'gegevens' && (
             <>
+              <MeterCheckCard />
               {settlement && <SettlementCard s={settlement} termijnbedrag={termijnbedrag ?? 0} />}
               {notas && notaModels && target && (
                 <JaarnotasPanel

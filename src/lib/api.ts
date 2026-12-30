@@ -68,6 +68,7 @@ const realApi = {
   adax: () => get<AdaxData>('/api/adax'),
   droger: () => get<DryerData>('/api/droger'),
   batterij: () => get<BatteryData>('/api/batterij'),
+  meterControle: () => get<MeterCheckData>('/api/metercontrole'),
   adaxQuarters: () => get<AdaxQuartersData>('/api/adax/kwartieren'),
   adaxMinutes: (d: string) => get<AdaxMinutesData>(`/api/adax/minuten?d=${encodeURIComponent(d)}`),
   /** beursprijs per uur (begin in ms, €/kWh excl. BTW) vanaf een tijdstip in het verleden */
@@ -306,6 +307,20 @@ export interface BatteryData {
   quarters: { from: number; soc: Array<number | null>; w: Array<number | null>; price: Array<number | null> };
   /** geladen en geleverd per dag (kWh), oud naar nieuw; de laatste is vandaag */
   days: Array<{ d: string; inKwh: number; outKwh: number }>;
+}
+
+/** De tweede P1-meter (Zonneplan Connect) naast de Sparky. */
+export interface MeterCheckData {
+  /** false: nog niet ingelogd met npm run zonneplan:login */
+  configured: boolean;
+  error: string | null;
+  lastFetch: number | null;
+  /** eerste meting van de Connect (ms) */
+  since: number | null;
+  /** per dag, oud naar nieuw, over de uren die beide meters kennen (kWh): s = Sparky, z = Zonneplan */
+  days: Array<{ d: string; hours: number; sImp: number; sExp: number; zImp: number; zExp: number }>;
+  /** per uur (begin in ms, kWh); de Sparky is null als we de meterstand rond dat uur niet precies genoeg kennen */
+  hours: Array<{ t: number; zImp: number; zExp: number; sImp: number | null; sExp: number | null }>;
 }
 
 /** Verbruik per Adax-radiator (ruimte), per dag in Wh. */

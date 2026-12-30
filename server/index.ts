@@ -8,6 +8,7 @@ import { chargee } from './chargee.ts';
 import { adax } from './adax.ts';
 import { dryer } from './electrolux.ts';
 import { battery } from './indevolt.ts';
+import { zonneplan } from './zonneplan.ts';
 import { getAdaxMinutes } from './adaxminute.ts';
 import { getWeather } from './weather.ts';
 import { readApparaten, saveApparaten } from './apparaten.ts';
@@ -131,6 +132,8 @@ const server = createServer(async (req, res) => {
         return json(res, 200, await adax.read());
       case '/api/droger':
         return json(res, 200, await dryer.read());
+      case '/api/metercontrole':
+        return json(res, 200, await zonneplan.read());
       case '/api/batterij':
         return json(res, 200, await battery.read());
       case '/api/adax/kwartieren':
@@ -199,6 +202,7 @@ server.listen(PORT, HOST, () => {
   adax.start();
   dryer.start();
   battery.start();
+  zonneplan.start();
   if (battery.configured()) console.log('Thuisbatterij: metingen worden bewaard in data/indevolt/ (alleen lezen).');
   if (dryer.configured()) console.log('Droger: status en beurten worden bewaard in data/electrolux/.');
   if (adax.configured()) console.log('Adax: verbruik per radiator wordt opgehaald en bewaard in data/adax/.');

@@ -12,6 +12,7 @@ import type {
   Jaarnota,
   JaarnotaSet,
   MaandData,
+  MeterCheckData,
   MeterDagen,
   PriceYear,
   SolarData,
@@ -422,6 +423,30 @@ function adaxMinutes(dayKey: string): AdaxMinutesData {
   return { d: dayKey, from: start, n, rooms };
 }
 
+// ---------- tweede P1-meter ----------
+
+/** De verzonnen Zonneplan-meter: dezelfde uren met een klein afrondingsverschil, en 's nachts af en toe een uur dat de Sparky mist. */
+function meterControle(): MeterCheckData {
+  const now = Date.now();
+  const end = Math.floor((now - 15 * 60_000) / HOUR) * HOUR;
+  const since = addDays(dayStart(now), -6) + 14 * HOUR;
+  const hours: MeterCheckData['hours'] = [];
+  const days = new Map<string, MeterCheckData['days'][number]>();
+  for (let t = since; t < end; t += HOUR) {
+    const tot = emptyTotals();
+    for (let q = t / QUARTER; q * QUARTER < t + HOUR; q++) add(tot, quarter(q));
+    const zImp = r3(tot.imp);
+    const zExp = r3(tot.exp);
+    const sImp = r3(Math.max(0, tot.imp + (hash01(t / HOUR, 131) - 0.5) * 0.006));
+    const sExp = tot.exp > 0.01 ? r3(tot.exp + (hash01(t / HOUR, 132) - 0.5) * 0.006) : r3(tot.exp);
+    const missed = local(t).h < 6 && hash01(t / HOUR, 133) < 0.35;
+    hours.push({ t, zImp, zExp, sImp: missed ? null : sImp, sExp: missed ? null : sExp });
+    const d = days.get(dayKey(t)) ?? { d: dayKey(t), hours: 0, sImp: 0, sExp: 0, zImp: 0, zExp: 0 };
+    days.set(d.d, { d: d.d, hours: d.hours + 1, sImp: r3(d.sImp + sImp), sExp: r3(d.sExp + sExp), zImp: r3(d.zImp + zImp), zExp: r3(d.zExp + zExp) });
+  }
+  return { configured: true, error: null, lastFetch: now - 4 * 60_000, since, days: [...days.values()], hours };
+}
+
 // ---------- prijzen van vandaag, aanbieding, apparaten ----------
 
 function pricesToday() {
@@ -562,6 +587,7 @@ export const demoApi: Api = {
   droger: () => tick(droger()),
   // niet gekoppeld: de pagina rekent het voorbeeld zelf uit (battery.ts)
   batterij: () => tick({ configured: false, error: null, since: null, now: null, quarters: { from: 0, soc: [], w: [], price: [] }, days: [] }),
+  meterControle: () => tick(meterControle()),
   adaxQuarters: () => tick(adaxQuarters()),
   adaxMinutes: (d) => tick(adaxMinutes(d)),
   priceHours: (from) => {

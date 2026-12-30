@@ -1,0 +1,52 @@
+/* vergelijking van de twee P1-meters */
+.check-verdict {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.check-verdict.is-ok strong::before {
+  content: '✓ ';
+}
+.check-verdict.is-off strong::before {
+  content: '! ';
+}
+.check-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.check-table td,
+.check-table th {
+  padding: 6px 10px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.check-table tr > :first-child {
+  text-align: left;
+}
+.check-table thead th {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.check-table .is-off {
+  font-weight: 700;
+  text-decoration: underline;
+}
+.check-table .is-picked {
+  background: var(--surface-2);
+}
+.check-day {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.check-sub {
+  margin: 20px 0 8px;
+  font-size: 15px;
+}
