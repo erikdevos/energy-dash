@@ -5,7 +5,7 @@ import { calibrate, calibrationTargets, notaScenario, startFromNotas } from './m
 import { run } from './model/costs';
 import { BASE_SCENARIO, DEFAULT_LOCATION, DEFAULT_PRICE_YEAR, DEFAULT_WEATHER_YEAR, KOZIJNEN_UITGEVOERD, makePresets } from './model/defaults';
 import { applyMyPlans } from './model/plans';
-import { maakBasis, metContract } from './model/keuzes';
+import { AIRCO, BATTERIJ, maakBasis, metAirco, metContract } from './model/keuzes';
 import { buildInsights } from './model/insights';
 import { PLAN_ORDER, planOn, roadTo2027, setPlan, type PlanId } from './model/overview';
 import { Overview, type Tab } from './components/overview/Overview';
@@ -52,6 +52,8 @@ const PELLET_DREMPEL_MIGRATION = 'energy-dash:pellet-drempel-v1';
 const PRIJS_MIGRATION = 'energy-dash:prijsjaar-laatste-12-v1';
 const BOILER_MIGRATION = 'energy-dash:boiler-gemeten-v2';
 const KEUZES_MIGRATION = 'energy-dash:keuzes-2027-v1';
+/** de profielwaarden waarmee je bewaarde scenario het laatst is bijgewerkt */
+const PROFIEL_KEY = `${STORAGE_KEY}:profiel`;
 
 interface Stored {
   scenario: Scenario;
@@ -87,6 +89,33 @@ function withDefaults(s: Scenario): Scenario {
     },
     ev: { ...b.ev, ...s.ev },
     batterij: { ...b.batterij, ...s.batterij },
+  };
+}
+
+/** Nieuwe waarden uit je profiel (kozijnen, airco, batterij) overnemen in wat bewaard is. Eigen waarden voor kozijnen en batterij blijven staan; staat de airco aan, dan krijgt hij de waarden uit je profiel. */
+function syncProfile(st: Partial<Stored>) {
+  const now = JSON.stringify([KOZIJNEN_UITGEVOERD, AIRCO, BATTERIJ]);
+  if (localStorage.getItem(PROFIEL_KEY) === now) return;
+  localStorage.setItem(PROFIEL_KEY, now);
+  const old = st.startpunt;
+  if (!old) return;
+  const { batterij } = BASE_SCENARIO;
+  const airco = { aircoScop: AIRCO.scop, aircoVermogenKw: AIRCO.vermogenKw };
+  st.startpunt = { ...old, batterij: { ...batterij, aan: old.batterij.aan }, verbruik: { ...old.verbruik, ...airco, isolatieBesparing: KOZIJNEN_UITGEVOERD } };
+  if (!st.scenario) return;
+  let s = st.scenario;
+  if (s.verbruik.isolatieBesparing === old.verbruik.isolatieBesparing) s = { ...s, verbruik: { ...s.verbruik, isolatieBesparing: KOZIJNEN_UITGEVOERD } };
+  if (s.verbruik.aircoAandeel > old.verbruik.aircoAandeel) s = metAirco(s);
+  const keep = <T,>(mine: T, was: T, next: T) => (mine === was ? next : mine);
+  st.scenario = {
+    ...s,
+    batterij: {
+      ...s.batterij,
+      capaciteitKwh: keep(s.batterij.capaciteitKwh, old.batterij.capaciteitKwh, batterij.capaciteitKwh),
+      vermogenKw: keep(s.batterij.vermogenKw, old.batterij.vermogenKw, batterij.vermogenKw),
+      rendement: keep(s.batterij.rendement, old.batterij.rendement, batterij.rendement),
+      aanschafprijs: keep(s.batterij.aanschafprijs, old.batterij.aanschafprijs, batterij.aanschafprijs),
+    },
   };
 }
 
@@ -145,6 +174,7 @@ function loadStored(): Partial<Stored> {
       if (st.startpunt) st.startpunt = { ...st.startpunt, batterij, verbruik: { ...st.startpunt.verbruik, aircoScop: verbruik.aircoScop, aircoVermogenKw: verbruik.aircoVermogenKw } };
       if (st.scenario) st.scenario = maakBasis(st.scenario, makePresets(BASE_SCENARIO.contract).find((p) => p.id === (st.contract2027 ?? 'dyn2027'))!);
     }
+    syncProfile(st);
     return st;
   } catch {
     return {};
