@@ -139,12 +139,15 @@ De kaart "Wat als de winter tegenvalt?" op het Overzicht rekent de laatste twaal
 
 ### Tweede P1-meter (Zonneplan Connect)
 
-De kaart "Klopt de meting?" op de tab Gegevens legt een Zonneplan Connect naast de Sparky. Beide lezen dezelfde slimme meter uit, dus dit controleert of het dashboard niets mist, niet of de slimme meter goed meet. Uren waarin de Sparky niet werd uitgelezen (laptop in slaap) staan er met alleen het cijfer van Zonneplan.
+De tab P1-meters legt een Zonneplan Connect naast de Sparky: beide meters bovenaan, daaronder de verschillen per dag en per uur, de meterstanden en de fasen. Beide lezen dezelfde slimme meter uit, dus dit controleert of het dashboard niets mist, niet of de slimme meter goed meet. Uren waarin de Sparky niet werd uitgelezen (laptop in slaap) staan er met alleen het cijfer van Zonneplan.
 
 - De Connect heeft voor zover bekend geen lokale API. `server/zonneplan.ts` leest de uurcijfers terug via de API van de Zonneplan-app. Die is **onofficieel** en kan veranderen; de vorm komt uit de open integratie `fsaris/home-assistant-zonneplan-one`.
 - Koppelen doe je zelf, eenmalig: `npm run zonneplan:login`. Je e-mailadres wordt niet bewaard; de toegangssleutel staat in `data/zonneplan/koppeling.json` (niet in git, alleen voor jou leesbaar). Verwijder dat bestand om te ontkoppelen.
 - Elke 10 minuten halen we vandaag op, en oudere dagen (tot 30 dagen terug) tot ze ruim na afloop compleet zijn. De koppeling leest alleen.
 - Vergelijken gaat op meterstanden: tussen twee hele uren waarvan we de stand kennen, klopt het totaal ook als er daartussen niet gemeten is.
+- De uurcijfers verdelen ook de meetgrafiek op de tab Nu (`fillHours` in `server/p1store.ts`): elk uur dat Zonneplan kent krijgt dat totaal, de vorm binnen het uur blijft van de Sparky. Dat gebeurt alleen bij het uitlezen; de opgeslagen metingen in `data/p1/` blijven ongewijzigd. Zonder koppeling wordt een gat gelijkmatig verdeeld, zoals voorheen.
+
+De meetgrafiek toont ook euro's (`src/lib/usageCost.ts`), met dezelfde regels als het model: tot de einddatum van je contract je vaste tarief met saldering, daarna het gekozen contract voor 2027. Bij een dynamisch contract telt de beursprijs van het uur. Vaste kosten zitten er niet in.
 
 ### Thuisbatterij (Indevolt)
 

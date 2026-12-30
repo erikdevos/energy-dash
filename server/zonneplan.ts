@@ -320,11 +320,23 @@ export function compare(z: Array<[number, number, number]>, points: Point[]): Pi
   return { days, hours };
 }
 
+/** Het uur waarin de Connect begon is niet compleet, en het lopende uur ook niet. */
+function completeHours(file: HoursFile, link: Link, keys: string[]): Array<[number, number, number]> {
+  const start = link.since ? Math.ceil(link.since / HOUR) * HOUR : 0;
+  return keys.flatMap((k) => file.days[k].h.filter(([t]) => t >= start && t + HOUR + HOUR_READY_MS <= file.days[k].at));
+}
+
 export const zonneplan = {
   configured: async () => (await linked()) !== null,
   start() {
     void tick();
     setInterval(() => void tick(), 60_000);
+  },
+  /** Alle complete uren die we van de tweede meter hebben: begin (ms) -> [afname, teruglevering] in kWh. */
+  async hours(): Promise<Map<number, [number, number]>> {
+    const link = await linked();
+    const file = link && (await readJson<HoursFile>(HOURS));
+    return new Map(file ? completeHours(file, link, Object.keys(file.days)).map(([t, d, p]) => [t, [d / 1000, p / 1000]]) : []);
   },
   /** Meteen na het inloggen één keer ophalen. */
   syncNow: sync,
@@ -333,9 +345,7 @@ export const zonneplan = {
     if (!link) return { configured: false, error: null, lastFetch: null, since: null, days: [], hours: [] };
     const file = (await readJson<HoursFile>(HOURS)) ?? { days: {} };
     const keys = Object.keys(file.days).sort().slice(-DAYS_BACK - 1);
-    // het uur waarin de Connect begon is niet compleet, en het lopende uur ook niet
-    const start = link.since ? Math.ceil(link.since / HOUR) * HOUR : 0;
-    const z = keys.flatMap((k) => file.days[k].h.filter(([t]) => t >= start && t + HOUR + HOUR_READY_MS <= file.days[k].at));
+    const z = completeHours(file, link, keys);
     const points = z.length ? (await Promise.all([...keys, dayKey(Date.parse(`${keys[keys.length - 1]}T12:00:00Z`) + 24 * HOUR)].map(sparkyPoints))).flat().sort((a, b) => a[0] - b[0]) : [];
     const error = link.rejected ? 'Zonneplan accepteert de koppeling niet meer. Log opnieuw in met npm run zonneplan:login.' : (file.error ?? null);
     return { configured: true, error, lastFetch: file.lastFetch ?? null, since: link.since, ...compare(z, points) };

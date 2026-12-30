@@ -18,6 +18,13 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   nu: <path d="M13 2 4 14h7l-1 8 9-12h-7z" />,
+  meters: (
+    <>
+      <rect x="2.5" y="5" width="8" height="14" rx="1.8" />
+      <rect x="13.5" y="5" width="8" height="14" rx="1.8" />
+      <path d="M5 9h3M16 9h3M5 15h3M16 15h3" />
+    </>
+  ),
   verbruik: <path d="M5 20v-7M12 20V5M19 20V10" />,
   zonnepanelen: (
     <>

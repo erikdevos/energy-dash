@@ -13,7 +13,7 @@ import { EnergySplit } from './EnergySplit';
 import { Waterfall } from './Waterfall';
 import { Rich } from '../Rich';
 
-export type Tab = 'overzicht' | 'doel' | 'nu' | 'verbruik' | 'zonnepanelen' | 'verwarming' | 'batterij' | 'scenarios' | 'leveranciers' | 'apparaten' | 'gegevens';
+export type Tab = 'overzicht' | 'doel' | 'nu' | 'meters' | 'verbruik' | 'zonnepanelen' | 'verwarming' | 'batterij' | 'scenarios' | 'leveranciers' | 'apparaten' | 'gegevens';
 
 interface Props {
   settlement: Settlement | null;

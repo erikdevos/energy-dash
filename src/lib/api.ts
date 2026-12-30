@@ -124,6 +124,8 @@ export interface HistoryBucket {
   pExpMax?: number;
   /** (deels) geschat omdat de collector even niet draaide */
   gap?: boolean;
+  /** hier werd (deels) niet gemeten; het uurtotaal komt van de tweede meter (Zonneplan) */
+  fill?: boolean;
 }
 
 export interface HistoryResponse {

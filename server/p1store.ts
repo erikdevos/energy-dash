@@ -33,6 +33,8 @@ export interface P1Record {
   /** meterstanden aan het eind van het interval: [afname T1, afname T2, terug T1, terug T2] */
   m: [number, number, number, number];
   gap?: boolean;
+  /** alleen in het geheugen (fillHours): verdeeld met de uurcijfers van de tweede meter */
+  fill?: boolean;
 }
 
 interface OpenInterval {
@@ -179,6 +181,85 @@ export interface Bucket {
   pExpMax?: number;
   /** (deels) geschat uit een gat-regel */
   gap?: boolean;
+  /** hier mat de Sparky niet (steeds); het uurtotaal komt van de tweede meter */
+  fill?: boolean;
+}
+
+const HOUR = 4 * QUARTER;
+const FIELDS = ['impN', 'impD', 'expN', 'expD'] as const;
+
+/**
+ * Uurtotalen van de tweede meter gebruiken om de kwartierregels goed over de uren te verdelen.
+ *
+ * Slaapt de computer, dan kennen we de meterstand alleen op de momenten dat hij even wakker is. Het totaal klopt, maar een gat van
+ * uren is gelijkmatig uitgesmeerd en ook een gewoon kwartier begint dan niet precies op tijd. Voor elk uur dat de tweede meter kent
+ * (`hours`: begin in ms -> [afname, teruglevering] in kWh) krijgt het uur dat totaal: eerst via het gat, anders naar verhouding.
+ * Wat er van een gat overblijft, gaat naar de uren die de tweede meter niet kent. Uren zonder vier kwartieren blijven zoals ze zijn.
+ */
+export function fillHours(records: readonly P1Record[], hours: ReadonlyMap<number, readonly [number, number]>): P1Record[] {
+  if (hours.size === 0) return [...records];
+  const hourOf = (t: number) => Math.floor(t / HOUR) * HOUR;
+  const out: P1Record[] = [];
+  const byHour = new Map<number, P1Record[]>();
+  const gaps: Array<{ rec: P1Record; parts: P1Record[] }> = [];
+  for (const rec of records) {
+    const start = Date.parse(rec.t);
+    const n = Math.max(1, Math.round(rec.min / 15));
+    let known = false;
+    for (let h = hourOf(start); h < start + n * QUARTER && !known; h += HOUR) known = hours.has(h);
+    if (!known) {
+      out.push(rec);
+      continue;
+    }
+    const parts = Array.from({ length: n }, (_, k): P1Record => {
+      const p = { ...rec, t: new Date(start + k * QUARTER).toISOString(), min: 15 };
+      for (const f of FIELDS) p[f] = rec[f] / n;
+      return p;
+    });
+    if (rec.gap) gaps.push({ rec, parts });
+    for (const p of parts) {
+      out.push(p);
+      const h = hourOf(Date.parse(p.t));
+      const list = byHour.get(h);
+      if (list) list.push(p);
+      else byHour.set(h, [p]);
+    }
+  }
+  /** a en b (normaal en dal) samen op `target` brengen, met behoud van hun verhouding */
+  const setSum = (ps: P1Record[], a: 'impN' | 'expN', b: 'impD' | 'expD', target: number) => {
+    const sum = ps.reduce((s, p) => s + p[a] + p[b], 0);
+    for (const p of ps) {
+      if (sum > 0) {
+        p[a] *= target / sum;
+        p[b] *= target / sum;
+      } else p[a] = target / ps.length;
+    }
+  };
+  for (const [h, ps] of byHour) {
+    const z = hours.get(h);
+    if (!z || ps.length !== 4) continue;
+    const gap = ps.filter((p) => p.gap);
+    const own = ps.filter((p) => !p.gap);
+    for (const [a, b, total] of [['impN', 'impD', z[0]], ['expN', 'expD', z[1]]] as const) {
+      const have = own.reduce((s, p) => s + p[a] + p[b], 0);
+      if (gap.length) setSum(gap, a, b, Math.max(0, total - have));
+      if (own.length && (!gap.length || have > total)) setSum(own, a, b, total);
+    }
+    for (const p of gap) {
+      p.gap = false;
+      p.fill = true;
+    }
+  }
+  // het deel van een gat buiten de bekende uren: wat er dan nog over is
+  for (const { rec, parts } of gaps) {
+    const rest = parts.filter((p) => p.gap);
+    if (!rest.length || rest.length === parts.length) continue;
+    for (const f of FIELDS) {
+      const left = Math.max(0, rec[f] - parts.reduce((s, p) => s + (p.gap ? 0 : p[f]), 0));
+      for (const p of rest) p[f] = left / rest.length;
+    }
+  }
+  return out;
 }
 
 /**
@@ -206,6 +287,7 @@ export function aggregate(records: readonly P1Record[], fromTs: number, res: num
     if (rec.pImpMax) b.pImpMax = Math.max(b.pImpMax ?? 0, rec.pImpMax);
     if (rec.pExpMax) b.pExpMax = Math.max(b.pExpMax ?? 0, rec.pExpMax);
     if (rec.gap) b.gap = true;
+    if (rec.fill) b.fill = true;
   };
   for (const rec of records) {
     const start = Date.parse(rec.t);

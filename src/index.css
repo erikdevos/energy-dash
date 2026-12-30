@@ -1147,6 +1147,13 @@ input[type='range']::-moz-range-thumb {
   align-items: center;
   gap: 12px;
   margin-top: 16px;
+  flex-wrap: wrap;
+}
+.history-head .mini-title {
+  flex: 1 0 auto;
+}
+.history-head > * {
+  max-width: 100%;
 }
 
 .history-head .mini-title {

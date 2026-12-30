@@ -16,7 +16,7 @@ import { SolarCard } from './components/SolarCard';
 import { SolarPage } from './components/SolarPage';
 import { WhereCard } from './components/WhereCard';
 import { BatteryPage } from './components/BatteryPage';
-import { MeterCheckCard } from './components/MeterCheckCard';
+import { MetersPage } from './components/MetersPage';
 import { HeatingPage } from './components/HeatingPage';
 import { computeGoal } from './model/goal';
 import { AppliancesTab } from './components/AppliancesTab';
@@ -195,6 +195,7 @@ export default function App() {
     { id: 'overzicht', label: 'Overzicht' },
     { id: 'doel', label: 'Doel 2027' },
     { id: 'nu', label: 'Nu' },
+    { id: 'meters', label: 'P1-meters' },
     { id: 'verbruik', label: 'Verbruik' },
     { id: 'zonnepanelen', label: 'Zonnepanelen' },
     { id: 'verwarming', label: 'Verwarming' },
@@ -208,6 +209,7 @@ export default function App() {
     overzicht: 'Je stroomkosten in het kort: nu, vanaf 2027, en wat elk plan oplevert.',
     doel: 'De weg naar 2027: contract, batterij en slimmer gebruik naast elkaar.',
     nu: 'Live van de meter, de prijzen van vandaag en morgen, en slimme tips.',
+    meters: 'De Sparky en de Zonneplan Connect naast elkaar, met de verschillen.',
     verbruik: 'Waar je stroom naartoe gaat, per onderdeel en per maand.',
     zonnepanelen: 'Wat je dak opwekt: nu, per dag en door de jaren heen.',
     verwarming: 'Wat je Adax-radiatoren verbruiken, per kwartier, met de kamertemperatuur erbij.',
@@ -622,7 +624,11 @@ export default function App() {
 
           {tab === 'nu' && (
             <>
-              <LivePanel live={live} dalVanafUur={startpunt.belasting.dalVanafUur} />
+              <LivePanel
+                live={live}
+                dalVanafUur={startpunt.belasting.dalVanafUur}
+                contracts={{ nu: presetMap.nu?.apply(startpunt) ?? startpunt, straks: presetMap[contract2027]?.apply(startpunt), vanaf: notas?.contract?.einddatum }}
+              />
               <SolarCard live={live} maanden={maanden} kwp={(startpunt.zon.panelen * startpunt.zon.wpPerPaneel) / 1000} onTab={setTab} />
               <PricesToday
                 opslag={presetMap.dyn2027?.apply(startpunt).contract.opslag ?? 0.018}
@@ -642,6 +648,8 @@ export default function App() {
               )}
             </>
           )}
+
+          {tab === 'meters' && <MetersPage live={live} />}
 
           {tab === 'verbruik' && (
             <>
@@ -733,7 +741,6 @@ export default function App() {
 
           {tab === 'gegevens' && (
             <>
-              <MeterCheckCard />
               {settlement && <SettlementCard s={settlement} termijnbedrag={termijnbedrag ?? 0} />}
               {notas && notaModels && target && (
                 <JaarnotasPanel

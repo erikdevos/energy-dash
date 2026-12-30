@@ -4,7 +4,8 @@ import { open, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DATA_DIR } from './cache.ts';
 import { MinuteStore } from './minutestore.ts';
-import { aggregate, P1Store, type Bucket, type Meter } from './p1store.ts';
+import { aggregate, fillHours, P1Store, type Bucket, type Meter, type P1Record } from './p1store.ts';
+import { zonneplan } from './zonneplan.ts';
 
 /*
  * Chargee Sparky Local API v1 (officiële documentatie v1.1, bijlage bij
@@ -326,10 +327,17 @@ async function freshStore() {
   }
 }
 
-function today(): Reading['today'] {
+/** De kwartierregels vanaf een tijdstip, met de uurtotalen van de tweede meter erin verwerkt (als die gekoppeld is). */
+async function filled(from: number): Promise<P1Record[]> {
+  const recent = store.all.filter((r) => Date.parse(r.t) + r.min * 60_000 > from - 3_600_000);
+  return HOST ? fillHours(recent, await zonneplan.hours().catch(() => new Map())) : recent;
+}
+
+async function today(): Promise<Reading['today']> {
   const from = localMidnight();
-  // Gat-regels (server stond uit) tellen niet mee: die zijn gelijkmatig uitgesmeerd en dus geen meting van vandaag.
-  const measured = store.all.filter((r) => !r.gap);
+  // Een gat (computer in slaap) binnen vandaag telt mee: het totaal volgt uit de meterstanden. Loopt het over middernacht en kennen
+  // we de uren niet, dan weten we niet welk deel van vandaag is; dat gat blijft erbuiten.
+  const measured = (await filled(from)).filter((r) => !r.gap || Date.parse(r.t) >= from);
   const day = aggregate(measured, from, 1440).find((b) => Date.parse(b.t) >= from);
   const sum: Reading['today'] = { imp: day?.imp ?? 0, exp: day?.exp ?? 0 };
   const part = store.openPart();
@@ -397,12 +405,12 @@ export const chargee = {
         error: lastError ?? 'nog geen meting',
       };
     }
-    return { ...latest, today: today(), error: lastError };
+    return { ...latest, today: await today(), error: lastError };
   },
   async history(days: number, res: number): Promise<{ mode: 'live' | 'mock'; res: number; buckets: Bucket[]; first?: string; records: number }> {
     await freshStore();
     const from = res >= 1440 ? localMidnight() - (days - 1) * 86_400_000 : Date.now() - days * 86_400_000;
-    const buckets = aggregate(store.all, from, res);
+    const buckets = aggregate(await filled(from), from, res);
     // Het nog open kwartier meetellen in het laatste vak.
     const part = store.openPart();
     if (part && part.t >= from) {

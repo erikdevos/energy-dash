@@ -246,6 +246,7 @@ function history(days: number, res: number) {
   const buckets: HistoryBucket[] = [];
   const first = startTs();
   const step = res * 60_000;
+  const fillFrom = addDays(dayStart(now), -6) + 14 * HOUR; // zelfde begin als de tweede meter (meterControle)
   const next = (t: number) => (res >= 1440 ? addDays(t, 1) : t + step);
   let t = res >= 1440 ? dayStart(now - days * DAY) : Math.floor((now - days * DAY) / step) * step;
   if (t < first) t = res >= 1440 ? first : Math.ceil(first / step) * step;
@@ -260,6 +261,8 @@ function history(days: number, res: number) {
       pE = Math.max(pE, x.pExp);
     }
     buckets.push({ t: iso(t), imp: r3(tot.imp), exp: r3(tot.exp), impD: r3(tot.impD), expD: r3(tot.expD), pImpMax: pI, pExpMax: pE });
+    const hour = Math.floor(t / HOUR) * HOUR;
+    if (res < 1440 && hour >= fillFrom && hour + HOUR + QUARTER < now && sparkyMissed(hour)) buckets[buckets.length - 1].fill = true;
   }
   return { mode: 'mock' as const, res, buckets, first: iso(first), records: Math.floor((now - first) / QUARTER) };
 }
@@ -426,6 +429,9 @@ function adaxMinutes(dayKey: string): AdaxMinutesData {
 // ---------- tweede P1-meter ----------
 
 /** De verzonnen Zonneplan-meter: dezelfde uren met een klein afrondingsverschil, en 's nachts af en toe een uur dat de Sparky mist. */
+/** Uren waarin de eerste meter zogenaamd niet werd uitgelezen: een deel van de nacht. */
+const sparkyMissed = (hour: number) => local(hour).h < 6 && hash01(hour / HOUR, 133) < 0.35;
+
 function meterControle(): MeterCheckData {
   const now = Date.now();
   const end = Math.floor((now - 15 * 60_000) / HOUR) * HOUR;
@@ -439,7 +445,7 @@ function meterControle(): MeterCheckData {
     const zExp = r3(tot.exp);
     const sImp = r3(Math.max(0, tot.imp + (hash01(t / HOUR, 131) - 0.5) * 0.006));
     const sExp = tot.exp > 0.01 ? r3(tot.exp + (hash01(t / HOUR, 132) - 0.5) * 0.006) : r3(tot.exp);
-    const missed = local(t).h < 6 && hash01(t / HOUR, 133) < 0.35;
+    const missed = sparkyMissed(t);
     hours.push({ t, zImp, zExp, sImp: missed ? null : sImp, sExp: missed ? null : sExp });
     const d = days.get(dayKey(t)) ?? { d: dayKey(t), hours: 0, sImp: 0, sExp: 0, zImp: 0, zExp: 0 };
     days.set(d.d, { d: d.d, hours: d.hours + 1, sImp: r3(d.sImp + sImp), sExp: r3(d.sExp + sExp), zImp: r3(d.zImp + zImp), zExp: r3(d.zExp + zExp) });
