@@ -1,6 +1,7 @@
 import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DATA_DIR, readJson } from './cache.ts';
+import { vatSamen, verwerk, type MeetDag, type MeetStand, type Meting } from './batterijmeting.ts';
 import { chargee } from './chargee.ts';
 import { getPricesToday } from './prices.ts';
 
@@ -17,6 +18,7 @@ import { getPricesToday } from './prices.ts';
  *   state.json          laatste meting, het lopende kwartier en vandaag
  *   dagen.json          geladen en geleverd per afgesloten dag (kWh, aan de kant van het stopcontact)
  *   kwartier/jjjj-mm.jsonl   per kwartier: lading en gemiddeld vermogen
+ *   meting.json         rendement per vermogen en stand-by, per afgesloten dag (zie batterijmeting.ts)
  */
 
 const HOST = process.env.INDEVOLT_HOST?.trim() ?? '';
@@ -27,6 +29,9 @@ const QUARTER = 900_000;
 const DIR = join(DATA_DIR, 'indevolt');
 const STATE = join(DIR, 'state.json');
 const DAYS = join(DIR, 'dagen.json');
+const METING = join(DIR, 'meting.json');
+/** zoveel dagen tellen mee in het rendement per vermogen en de stand-by */
+const METING_DAGEN = 30;
 
 const P = {
   mode: 7101,
@@ -68,6 +73,9 @@ interface Sample extends BatteryNow {
   /** tellerstanden (kWh) */
   inKwh: number | null;
   outKwh: number | null;
+  /** accuvermogen (W) en status, voor rendement en stand-by; ontbreekt in oudere bestanden */
+  dcW?: number | null;
+  state?: number | null;
 }
 
 interface StateFile {
@@ -78,6 +86,8 @@ interface StateFile {
   open?: { t: number; n: number; w: number; soc: number | null };
   /** vandaag: tellerstanden aan het begin */
   today?: { d: string; in0: number; out0: number };
+  /** rendement en stand-by van vandaag */
+  meting?: MeetStand;
 }
 
 export interface BatteryData {
@@ -90,6 +100,8 @@ export interface BatteryData {
   quarters: { from: number; soc: Array<number | null>; w: Array<number | null>; price: Array<number | null> };
   /** geladen en geleverd per dag (kWh), oud naar nieuw; de laatste is vandaag */
   days: Array<{ d: string; inKwh: number; outKwh: number }>;
+  /** rendement per vermogen en stand-by over de laatste 30 dagen; null = nog niets gemeten */
+  meting: Meting | null;
 }
 
 const dayFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -135,6 +147,8 @@ export function parseSample(raw: Record<string, unknown>, t: number): Sample {
     meterOk: meter === null ? null : meter === 1001,
     inKwh: num(P.acInKwh),
     outKwh: num(P.acOutKwh),
+    dcW: dc,
+    state,
   };
 }
 
@@ -193,6 +207,11 @@ async function store(s: Sample): Promise<void> {
     if (inKwh < st.today.in0) st.today.in0 = inKwh;
     if (outKwh < st.today.out0) st.today.out0 = outKwh;
   }
+  const punt = (x: Sample) => ({ t: x.t, w: x.w, dcW: x.dcW ?? null, state: x.state ?? null, soc: x.soc, capKwh: x.capKwh });
+  const m = verwerk(st.meting, st.last && punt(st.last), punt(s), dayKey(s.t));
+  if (m.klaar) await writeAtomic(METING, [...((await readJson<MeetDag[]>(METING)) ?? []).filter((x) => x.d !== m.klaar!.d), m.klaar]);
+  st.meting = m.stand;
+
   await writeAtomic(STATE, { ...st, last: { ...s, inKwh, outKwh }, since: st.since ?? s.t, error: null } satisfies StateFile);
 }
 
@@ -246,7 +265,7 @@ async function readQuarters(from: number, now: number, open: StateFile['open']):
 }
 
 async function read(): Promise<BatteryData> {
-  const empty: BatteryData = { configured: configured(), error: null, since: null, now: null, quarters: { from: 0, soc: [], w: [], price: [] }, days: [] };
+  const empty: BatteryData = { configured: configured(), error: null, since: null, now: null, quarters: { from: 0, soc: [], w: [], price: [] }, days: [], meting: null };
   if (!configured()) return empty;
   const st = (await readJson<StateFile>(STATE)) ?? {};
   const now = Date.now();
@@ -278,6 +297,7 @@ async function read(): Promise<BatteryData> {
       : null,
     quarters: await readQuarters(from, now, st.open),
     days,
+    meting: vatSamen([...((await readJson<MeetDag[]>(METING)) ?? []), ...(st.meting ? [st.meting.dag] : [])].slice(-METING_DAGEN)),
   };
 }
 

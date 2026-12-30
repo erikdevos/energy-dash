@@ -309,6 +309,17 @@ export interface BatteryData {
   quarters: { from: number; soc: Array<number | null>; w: Array<number | null>; price: Array<number | null> };
   /** geladen en geleverd per dag (kWh), oud naar nieuw; de laatste is vandaag */
   days: Array<{ d: string; inKwh: number; outKwh: number }>;
+  /** rendement per vermogen en stand-by over de laatste 30 dagen; null = nog niets gemeten */
+  meting: BatteryMeting | null;
+}
+
+export interface BatteryMeting {
+  /** dagen met metingen in dit overzicht */
+  days: number;
+  /** per vermogensklasse (W aan het stopcontact; to = null: geen bovengrens) de energie in kWh, aan het stopcontact (Ac) en in de accu (Dc) */
+  classes: Array<{ from: number; to: number | null; inAc: number; inDc: number; outAc: number; outDc: number }>;
+  /** gemiddeld verbruik in rust (W), uit het net en uit de accu; null = nog niet te zeggen */
+  standby: { hours: number; netW: number | null; accuW: number | null };
 }
 
 /** De tweede P1-meter (Zonneplan Connect) naast de Sparky. */

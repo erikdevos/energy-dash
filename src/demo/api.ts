@@ -592,7 +592,7 @@ export const demoApi: Api = {
   adax: () => tick(adax()),
   droger: () => tick(droger()),
   // niet gekoppeld: de pagina rekent het voorbeeld zelf uit (battery.ts)
-  batterij: () => tick({ configured: false, error: null, since: null, now: null, quarters: { from: 0, soc: [], w: [], price: [] }, days: [] }),
+  batterij: () => tick({ configured: false, error: null, since: null, now: null, quarters: { from: 0, soc: [], w: [], price: [] }, days: [], meting: null }),
   meterControle: () => tick(meterControle()),
   adaxQuarters: () => tick(adaxQuarters()),
   adaxMinutes: (d) => tick(adaxMinutes(d)),

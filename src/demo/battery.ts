@@ -12,8 +12,14 @@ import { HOUR, QUARTER, addDays, dayKey, dayStart, local } from './util';
 const CAP_KWH = 4;
 const MAX_W = 800;
 const MIN_SOC = 10;
-/** 83% heen en terug, verdeeld over laden en ontladen */
-const ONE_WAY = Math.sqrt(0.83);
+/** wat de omvormer zelf verbruikt (W): een vast deel plus een deel dat meegroeit; komt uit op ruim 80% heen en terug bij 800 W en rond 60% bij 150 W */
+const lossW = (acW: number) => 28 + 0.055 * acW;
+/** in rust: uit het net en uit de accu (W) */
+const REST_NET_W = 8;
+const REST_ACCU_W = 3;
+/** ondergrens van de vermogensklassen, zoals KLASSEN in server/batterijmeting.ts */
+const CLASSES = [25, 100, 200, 300, 500, 700, 1000];
+const METING_DAYS = 30;
 const DAYS = 45;
 
 export type ExampleSeason = 'nu' | 'zomer';
@@ -40,7 +46,7 @@ function dayPlan(start: number, end: number) {
   const sunny = surplus > 2.5;
   return {
     charge: new Set(sunny ? [] : cheap.map((h) => h.t)),
-    deliver: new Set(hours.filter((h) => sunny || h.p > avg / 0.83 + 0.02).map((h) => h.t)),
+    deliver: new Set(hours.filter((h) => sunny || h.p > avg / 0.8 + 0.02).map((h) => h.t)),
   };
 }
 
@@ -56,6 +62,8 @@ export function exampleBattery(now: number): BatteryData {
   let kwh = CAP_KWH * 0.5;
   let throughput = 0;
   let lastW = 0;
+  const classes = CLASSES.map((from, i) => ({ from, to: CLASSES[i + 1] ?? null, inAc: 0, inDc: 0, outAc: 0, outDc: 0 }));
+  let restHours = 0;
 
   for (let d = addDays(today, -DAYS); d <= today; d = addDays(d, 1)) {
     const end = addDays(d, 1);
@@ -67,16 +75,28 @@ export function exampleBattery(now: number): BatteryData {
       const net = x.loadW - x.pvW;
       const hour = Math.floor(t / HOUR) * HOUR;
       let p = net < 0 ? Math.min(-net, MAX_W) : plan.charge.has(hour) ? MAX_W : plan.deliver.has(hour) ? -Math.min(net, MAX_W) : 0;
-      // niet verder dan vol of de ondergrens
-      if (p > 0) p = Math.min(p, ((CAP_KWH - kwh) / ONE_WAY) * 4000);
-      if (p < 0) p = -Math.min(-p, Math.max(0, kwh - (CAP_KWH * MIN_SOC) / 100) * ONE_WAY * 4000);
-      if (Math.abs(p) < 15) p = 0;
-      const e = p / 4000;
-      kwh += e > 0 ? e * ONE_WAY : e / ONE_WAY;
-      if (e > 0) inKwh += e;
-      else {
-        outKwh -= e;
-        throughput -= e;
+      // niet verder dan vol of de ondergrens (kWh in dit kwartier naar W: maal 4000)
+      if (p > 0) p = Math.min(p, ((CAP_KWH - kwh) * 4000 + 28) / (1 - 0.055));
+      if (p < 0) p = -Math.min(-p, Math.max(0, (Math.max(0, kwh - (CAP_KWH * MIN_SOC) / 100) * 4000 - 28) / 1.055));
+      const ac = Math.abs(p);
+      if (ac < 40) {
+        p = REST_NET_W;
+        inKwh += REST_NET_W / 4000;
+        kwh = Math.max(0, kwh - REST_ACCU_W / 4000);
+        if (d > addDays(today, -METING_DAYS)) restHours += 0.25;
+      } else {
+        const dc = p > 0 ? ac - lossW(ac) : ac + lossW(ac);
+        kwh += (p > 0 ? dc : -dc) / 4000;
+        if (p > 0) inKwh += ac / 4000;
+        else {
+          outKwh += ac / 4000;
+          throughput += ac / 4000;
+        }
+        if (d > addDays(today, -METING_DAYS)) {
+          const c = classes[CLASSES.findLastIndex((from) => ac >= from)];
+          c[p > 0 ? 'inAc' : 'outAc'] += ac / 4000;
+          c[p > 0 ? 'inDc' : 'outDc'] += dc / 4000;
+        }
       }
       lastW = Math.round(p);
       const i = (t - from) / QUARTER;
@@ -107,5 +127,10 @@ export function exampleBattery(now: number): BatteryData {
     },
     quarters: { from, soc, w, price },
     days,
+    meting: {
+      days: METING_DAYS,
+      classes: classes.filter((c) => c.inAc + c.outAc > 0),
+      standby: { hours: restHours, netW: REST_NET_W, accuW: REST_ACCU_W },
+    },
   };
 }

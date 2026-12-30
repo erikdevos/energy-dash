@@ -40,7 +40,7 @@ De onderdelen staan in een zijbalk (op een telefoon als scrollbare navigatie). L
 - **Doel 2027:** van de extra kosten na de saldering naar zo weinig mogelijk, met batterijen en de volgorde van maatregelen.
 - **Nu:** live meter met vermogen per fase en advies, de verwachte eindnota, de stroomprijzen van vandaag en morgen, en "Slim inplannen" (beste starttijd voor vaatwasser, wasmachine en droger, als percentage goedkoper).
 - **Verbruik:** verbruik per onderdeel per maand met een periodekeuze (ook over de jaarwisseling), als kolommen of treemap, model tegen meting per maand en het dagbeeld per uur.
-- **Thuisbatterij:** lading, laden en leveren van de Indevolt, met het verloop per kwartier en de totalen per dag. Zonder koppeling staat er een duidelijk aangeduid voorbeeld.
+- **Thuisbatterij:** lading, laden en leveren van de Indevolt, met het verloop per kwartier, het rendement per vermogen, de stand-by en de totalen per dag. Zonder koppeling staat er een duidelijk aangeduid voorbeeld.
 - **Scenario's:** de speeltuin met alle schuifjes, contractvergelijking en bewaarde scenario's.
 - **Leveranciers:** contracten en aanbieders voor na de saldering.
 - **Apparaten:** wat elk apparaat verbruikt, op welke fase(s) het hangt, dagbalans en Adax-metingen; de lijst ook als treemap.
@@ -154,6 +154,7 @@ De meetgrafiek toont ook euro's (`src/lib/usageCost.ts`), met dezelfde regels al
 De tab Thuisbatterij leest een Indevolt uit via zijn lokale HTTP-API (poort 8080, zelf aan te zetten in de Indevolt-app). Geef de batterij in je router een vast IP-adres, zet dat als `INDEVOLT_HOST` in `.env` en herstart het dashboard en de collector. Zonder `INDEVOLT_HOST` toont de tab een verzonnen voorbeeld (`src/demo/battery.ts`); dat wordt nergens bewaard en telt nergens in mee.
 
 - Het proces dat de P1-meter verzamelt, leest ook de batterij uit, elke 10 seconden met één vraag (`INDEVOLT_POLL_SECONDS` past dat aan, minimaal 5). De metingen staan in `data/indevolt/` (niet in git): per kwartier de lading en het gemiddelde vermogen, per dag geladen en geleverd uit de tellers van de batterij. Wat er tijdens een gat in de meting bijkwam, telt bij de dag waarop de meting weer begint.
+- Rendement per vermogen en stand-by (`server/batterijmeting.ts`, bewaard in `data/indevolt/meting.json`, getoond over 30 dagen). Het rendement vergelijkt per vermogensklasse het vermogen aan het stopcontact met dat van de accu, alleen in metingen waarin het vermogen vrijwel gelijk bleef. Stand-by is wat de batterij in rust van het net vraagt, plus wat de lading zakt in rustperiodes van ruim 3 uur. Nog niet op een echt apparaat gecontroleerd.
 - **Alleen lezen.** `server/indevolt.ts` bevat bewust geen schrijfopdrachten: de batterij regelt zichzelf.
 - De datapunten komen uit de open client `indevolt-api` en de Home Assistant-integratie, voor de SolidFlex 2000 en 3000. Op een SolidFlex 3600 AC zijn ze nog niet gecontroleerd. Een datapunt dat ontbreekt, verschijnt als onbekend.
 

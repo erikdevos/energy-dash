@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type PointerEvent } from 'react';
-import { api, type BatteryData } from '../lib/api';
+import { api, type BatteryData, type BatteryMeting } from '../lib/api';
 import { useNow, usePoll } from '../lib/usePoll';
 import { exampleBattery, exampleTime, type ExampleSeason } from '../demo/battery';
 import { QUARTER, addDays, dayStart } from '../demo/util';
@@ -29,7 +29,9 @@ const duration = (hours: number) => {
   const min = Math.round((hours * 60) / 5) * 5;
   return min >= 60 ? `${Math.floor(min / 60)} u ${String(min % 60).padStart(2, '0')}` : `${min} min`;
 };
-const powerText = (w: number | null) => (w === null ? 'geen meting' : w > 0 ? `laadt ${watt(w)}` : w < 0 ? `levert ${watt(w)}` : 'in rust');
+/** wat de batterij in stand-by zelf verbruikt, is geen laden */
+const REST_W = 25;
+const powerText = (w: number | null) => (w === null ? 'geen meting' : Math.abs(w) < REST_W ? 'in rust' : w > 0 ? `laadt ${watt(w)}` : `levert ${watt(w)}`);
 
 /* ---------- nu ---------- */
 
@@ -68,7 +70,7 @@ function Hero({ data }: { data: BatteryData }) {
   const min = now.minSoc ?? 0;
   const left = now.capKwh !== null && now.soc !== null ? Math.max(0, ((now.soc - min) / 100) * now.capKwh) : null;
   const room = now.capKwh !== null && now.soc !== null ? ((100 - now.soc) / 100) * now.capKwh : null;
-  const w = now.w ?? 0;
+  const w = Math.abs(now.w ?? 0) < REST_W ? 0 : (now.w ?? 0);
   const status = now.stale ? 'off' : w > 0 ? 'charge' : w < 0 ? 'deliver' : 'idle';
   const label = now.stale ? 'Geen recente meting' : now.w === null ? 'Vermogen onbekend' : w > 0 ? `Laadt met ${watt(w)}` : w < 0 ? `Levert ${watt(w)}` : 'In rust';
   // pas een eindtijd noemen als het tempo iets voorstelt
@@ -277,7 +279,7 @@ function DayCard({ data, vasteDeel }: { data: BatteryData; vasteDeel: number }) 
             title={`${timeFmt.format(h.t)} tot ${timeFmt.format(h.t + QUARTER)}`}
             rows={[
               { color: SOC, label: 'lading', value: h.soc === null ? '–' : `${fmt.int(h.soc)}%` },
-              { color: h.w !== null && h.w < 0 ? DELIVER : CHARGE, label: h.w === null ? 'geen meting' : h.w > 0 ? 'laden' : h.w < 0 ? 'leveren' : 'in rust', value: h.w === null ? '–' : watt(h.w) },
+              { color: h.w !== null && h.w < 0 ? DELIVER : CHARGE, label: h.w === null ? 'geen meting' : Math.abs(h.w) < REST_W ? 'in rust' : h.w > 0 ? 'laden' : 'leveren', value: h.w === null ? '–' : watt(h.w) },
               ...(h.price === null ? [] : [{ label: 'stroomprijs', value: fmt.perKwh(h.price) }]),
             ]}
           />
@@ -373,6 +375,98 @@ function DaysCard({ data }: { data: BatteryData }) {
   );
 }
 
+/* ---------- rendement per vermogen en stand-by ---------- */
+
+/** minder dan dit per richting (kWh) zegt nog niets over het rendement */
+const MIN_KWH = 0.3;
+/** alleen om stand-by in euro's uit te drukken */
+const STANDBY_PRICE = 0.25;
+
+function MetingCard({ meting }: { meting: BatteryMeting }) {
+  const rows = meting.classes.map((c) => {
+    const charge = c.inAc >= MIN_KWH ? c.inDc / c.inAc : null;
+    const deliver = c.outAc >= MIN_KWH && c.outDc > 0 ? c.outAc / c.outDc : null;
+    return { ...c, label: c.to === null ? `vanaf ${fmt.int(c.from)} W` : `${fmt.int(c.from)} tot ${fmt.int(c.to)} W`, charge, deliver, both: charge !== null && deliver !== null ? charge * deliver : null };
+  });
+  const known = rows.filter((r) => r.both !== null);
+  const low = known[0];
+  const high = known.at(-1);
+  const { hours, netW, accuW } = meting.standby;
+  const total = netW === null ? null : netW + (accuW ?? 0);
+  const yearKwh = total === null ? 0 : (total * 8760) / 1000;
+  const pctOr = (v: number | null) => (v === null ? 'te weinig data' : fmt.pct(v));
+  return (
+    <Card
+      title="Rendement per vermogen en stand-by"
+      className="span-2"
+      subtitle={`Over de laatste ${meting.days === 1 ? 'dag' : `${meting.days} dagen`}: hoeveel van de stroom de omvormer overhoudt na laden en weer leveren.`}
+      table={
+        <table>
+          <thead>
+            <tr><th>Vermogen</th><th>Laden</th><th>Leveren</th><th>Heen en terug</th><th>Geladen</th><th>Geleverd</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.from}>
+                <td>{r.label}</td>
+                <td>{pctOr(r.charge)}</td>
+                <td>{pctOr(r.deliver)}</td>
+                <td>{pctOr(r.both)}</td>
+                <td>{fmt.kwh(r.inAc)}</td>
+                <td>{fmt.kwh(r.outAc)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      }
+    >
+      <div className="bat-meting">
+        <div>
+          {rows.length === 0 && <p className="hint">Nog geen metingen. Blijft dit zo terwijl de batterij wel laadt en levert, dan meldt hij het vermogen van de accu niet.</p>}
+          {rows.length > 0 && (
+            <ul className="bat-eff">
+              {rows.map((r) => (
+                <li key={r.from}>
+                  <span className="bat-eff-label">{r.label}</span>
+                  <span className="bat-eff-track" aria-hidden="true">{r.both !== null && <i style={{ width: `${Math.min(100, r.both * 100)}%` }} />}</span>
+                  <span className={r.both === null ? 'bat-eff-none' : 'bat-eff-value'}>{r.both === null ? 'te weinig data' : fmt.pct(r.both)}</span>
+                  <span className="bat-eff-sub">{fmt.kwh(r.inAc)} geladen, {fmt.kwh(r.outAc)} geleverd</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {low && high && low !== high && (
+            <p className="bat-line">
+              Van elke kWh die erin gaat, komt {fmt.pct(high.both ?? 0)} terug bij {high.label}, en {fmt.pct(low.both ?? 0)} bij {low.label}.
+            </p>
+          )}
+        </div>
+        <div className="bat-tile bat-standby">
+          <span className="bat-tile-label">Stand-by</span>
+          <span className="bat-tile-value">{total === null ? 'nog te weinig data' : `${fmt.one(total)} W`}</span>
+          {total === null ? (
+            <span className="bat-tile-sub">Verschijnt na een uur in rust.</span>
+          ) : (
+            <>
+              <span className="bat-tile-sub">
+                {fmt.one(netW ?? 0)} W uit het net, {accuW === null ? 'uit de accu nog onbekend (vraagt een rustperiode van ruim 3 uur)' : `${fmt.one(accuW)} W uit de accu`}
+              </span>
+              <span className="bat-tile-sub">
+                Een heel jaar in rust: {fmt.int(yearKwh)} kWh, ongeveer {fmt.eur(yearKwh * STANDBY_PRICE)} bij {fmt.eur2(STANDBY_PRICE)} per kWh
+              </span>
+              <span className="bat-tile-sub">Gemeten over {fmt.int(hours)} uur in rust</span>
+              {total >= 20 && <span className="bat-tile-sub"><strong>Dit is hoog.</strong> Controleer in de Indevolt-app of de noodstroom echt uit staat.</span>}
+            </>
+          )}
+        </div>
+      </div>
+      <p className="hint">
+        Dit is wat de batterij zelf meldt over zijn omvormer; het kleine verlies in de accucellen zit er niet in. Het tegeltje Rendement bovenaan telt alles mee, ook stand-by. Controleer de cijfers de eerste weken met een losse kWh-meter.
+      </p>
+    </Card>
+  );
+}
+
 /* ---------- pagina ---------- */
 
 export function BatteryPage({ vasteDeel }: { /** opslag en energiebelasting per kWh incl. BTW, bovenop de beursprijs */ vasteDeel: number }) {
@@ -406,6 +500,7 @@ export function BatteryPage({ vasteDeel }: { /** opslag en energiebelasting per 
       {!example && error && <p className="error-line span-2">Gegevens ophalen lukt niet: {error}</p>}
       <Hero data={data} />
       {data.quarters.w.length > 0 && <DayCard data={data} vasteDeel={vasteDeel} />}
+      {data.meting && <MetingCard meting={data.meting} />}
       {data.days.length > 0 && <DaysCard data={data} />}
       {example && (
         <Card title="De batterij koppelen" className="span-2" subtitle="Zodra dit is ingesteld, maakt het voorbeeld plaats voor je eigen metingen.">
