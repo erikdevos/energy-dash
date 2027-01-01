@@ -32,14 +32,14 @@ export function SubsidyCard({ battery }: Props) {
   const rows = [
     {
       key: 't26',
-      title: 'Triple glas in nieuwe kozijnen, gekocht voor of op 31 december 2026',
+      title: 'Triple glas in nieuwe kozijnen, gekocht uiterlijk 31 december 2026',
       sub: `€ ${ISDE_GLAS.triple[2026]} per m²`,
       value: t26,
       cls: 'dynamisch',
     },
     {
       key: 't27',
-      title: 'Zelfde, gekocht in 2027 (voorgenomen bedrag)',
+      title: 'Zelfde, gekocht in 2027',
       sub: `€ ${ISDE_GLAS.triple[2027]} per m²`,
       value: t27,
       cls: 'vast',
@@ -63,11 +63,11 @@ export function SubsidyCard({ battery }: Props) {
     >
       {verschil > 0 && (
         <div className="insight tone-good">
-          <h3>Het uitmaakt wanneer je koopt</h3>
+          <h3>De aankoopdatum bepaalt het bedrag</h3>
           <p>
-            Bij {m2.toLocaleString('nl-NL')} m² triple glas in nieuwe kozijnen scheelt het <span className="insight-value">{fmt.eur(verschil)}</span> of je
-            het voor of op 31 december 2026 koopt (dan blijft het bedrag van 2026 gelden) of pas in 2027. Het gaat om de aankoopdatum: je mag het in 2027 laten
-            plaatsen. Stuur een opdrachtbevestiging of getekende offerte uit 2026 mee met je aanvraag.
+            Heb je triple glas in nieuwe kozijnen uiterlijk 31 december 2026 gekocht, dan geldt nog het hogere bedrag van 2026, ook als je nu pas aanvraagt. Bij{' '}
+            {m2.toLocaleString('nl-NL')} m² scheelt dat <span className="insight-value">{fmt.eur(verschil)}</span> met een aankoop in 2027. Stuur een opdrachtbevestiging
+            of getekende offerte uit 2026 mee. Het budget van 2026 is op; aanvragen kan weer vanaf 5 januari 2027 om 12:00, en RVO behandelt ze op volgorde van binnenkomst.
           </p>
         </div>
       )}
@@ -105,13 +105,12 @@ export function SubsidyCard({ battery }: Props) {
 
       <Rich as="p" className="hint">
         Voorwaarden volgens RVO: minimaal {ISDE_GLAS.minM2} m² en maximaal {ISDE_GLAS.maxM2} m² glas, uitgevoerd door een bedrijf, aanvragen binnen 24 maanden na
-        het uitvoeren van de werkzaamheden (regel uit 2026; voor 2027 staat geen aparte termijn voor glas op de pagina). De aanvragen voor 2027 openen op
-        5 januari 2027 om 12:00. Voor het triple-bedrag moeten de kozijnen mee vervangen worden, anders krijg je het HR++-bedrag. Of glas meetelt voor de
+        het uitvoeren van de werkzaamheden (regel uit 2026; voor 2027 staat geen aparte termijn voor glas op de pagina). Voor het triple-bedrag moeten de kozijnen mee vervangen worden, anders krijg je het HR++-bedrag. Of glas meetelt voor de
         verdubbeling van het isolatiebedrag bij meer dan één maatregel (of bij een warmtepomp, zonneboiler of warmtenet) staat niet expliciet op de RVO-pagina's:
         vraag dat na. Een garage die bij de woning wordt getrokken komt niet in aanmerking, dus controleer of dat voor een garagedeur geldt. Energiezuinige
         ventilatie levert eenmalig € {ISDE_GLAS.ventilatie} op, maar alleen samen met een isolatiemaatregel. Bronnen:{' '}
         <a href={RVO_ISOLATIE} target="_blank" rel="noreferrer">RVO isolatiemaatregelen</a> en{' '}
-        <a href={RVO_2027} target="_blank" rel="noreferrer">RVO wijzigingen 2027</a> (gelezen op 7 november 2026; wijzigingen voor 2027 zijn voorgenomen).
+        <a href={RVO_2027} target="_blank" rel="noreferrer">RVO wijzigingen 2027</a> (gelezen op 1 januari 2027).
       </Rich>
 
       <h3 className="subhead">Wat telt niet, of is nog niet uitgezocht</h3>
@@ -123,7 +122,7 @@ export function SubsidyCard({ battery }: Props) {
           <strong>Warmtepompboiler:</strong> kan wel subsidie krijgen. Het bedrag hangt af van het model en staat op de meldcodelijst van RVO. Dat bedrag heb ik niet gevonden, dus het zit er niet in.
         </li>
         <li>
-          <strong>Thuisaccu:</strong> landelijk is er geen subsidie en de ISDE dekt hem niet, ook niet in de voorgenomen wijzigingen voor 2027. Enkele provincies en gemeenten hebben wel een
+          <strong>Thuisaccu:</strong> landelijk is er geen subsidie en de ISDE dekt hem niet, ook niet in 2027. Enkele provincies en gemeenten hebben wel een
           eigen regeling (Flevoland tot € 1.250, alleen voor inwoners daar). Kijk bij je eigen gemeente en provincie. Die bronnen zijn deels commercieel, dus controleer ze.
         </li>
       </ul>
@@ -141,7 +140,7 @@ export function SubsidyCard({ battery }: Props) {
             <div className="kpi">
               <span className="kpi-label">{battery.modules} modules, {fmt.kwh(battery.kwh)}</span>
               <Rich as="span" className="kpi-value">{fmt.eur(battery.saving)}</Rich>
-              <Rich as="span" className="kpi-sub">besparing per jaar (model, 2027)</Rich>
+              <Rich as="span" className="kpi-sub">besparing per jaar (model)</Rich>
             </div>
             <div className="kpi">
               <span className="kpi-label">Terugverdiend zonder subsidie</span>

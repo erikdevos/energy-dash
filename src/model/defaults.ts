@@ -2,7 +2,7 @@ import { PROFILE } from './profile';
 import type { Scenario } from './types';
 
 /*
- * Tarieven en regels met bron (stand 7 oktober 2026). Alles incl. 21% BTW tenzij anders vermeld.
+ * Tarieven en regels met bron (stand 1 januari 2027). Alles incl. 21% BTW tenzij anders vermeld.
  * Waarden met "aanname" of "mock" zijn géén feiten: vervang ze door je eigen gegevens.
  */
 
@@ -14,33 +14,29 @@ export const BELASTING = {
     bron: 'Energiebelasting 2026 (rijksoverheid.nl, anwb.nl)',
   },
   2027: {
-    // Belastingplan 2027 (Prinsjesdag 2026), nog niet aangenomen door het parlement
+    // Belastingplan 2027, op 15 december 2026 aangenomen door de Eerste Kamer: € 0,08802 en € 519,58 excl. BTW
     energiebelasting: 0.1065,
     vermindering: 628.69,
-    bron: 'Belastingplan 2027, voorstel (rijksfinancien.nl), nog niet definitief',
+    bron: 'Energiebelasting 2027 (rijksoverheid.nl, Belastingplan 2027)',
   },
 } as const;
 
+/** Netbeheerkosten per jaar voor een aansluiting tot en met 3x25A. */
 export const NETBEHEER = {
-  Liander: 478.04, // liander.nl tarievenblad 2026, 3x25A
-  Stedin: 476.76, // via keuze.nl, niet geverifieerd bij Stedin zelf
-  Enexis: 475.84, // via keuze.nl, niet geverifieerd bij Enexis zelf
+  2026: {
+    Liander: 478.04, // liander.nl tarievenblad 2026
+    Stedin: 476.76, // via keuze.nl, niet geverifieerd bij Stedin zelf
+    Enexis: 475.84, // via keuze.nl, niet geverifieerd bij Enexis zelf
+  },
+  2027: {
+    // maximumtarieven van de ACM (tarievenbesluiten 2027): aansluiting + capaciteit + vastrecht + meter, plus 21% BTW
+    Liander: 582.45, // 45,04 + 382,52 + 17,99 + 35,81
+    Stedin: 556.85, // 53,60 + 346,00 + 18,00 + 42,61
+    Enexis: 550.19, // 47,58 + 363,88 + 18,00 + 25,24
+  },
 } as const;
 
-export type Netbeheerder = keyof typeof NETBEHEER;
-
-/**
- * Greenchoice Groen&Vrij Wind en Zon Variabel per 1-1-2027: tarieven volgens de aankondiging van Greenchoice (dec 2026).
- * Totaaltarieven incl. voorlopige overheidsheffingen en BTW; kaal = totaal minus de EB 2027 (voorstel Belastingplan).
- * Systeembeheerkosten 2027 waren nog niet bekend; het model houdt de netbeheerkosten van 2026 aan.
- */
-export const GC_VARIABEL_2027 = {
-  totaalNormaal: 0.3866,
-  totaalDal: 0.3987,
-  vastPerDag: 0.33877,
-  terugleververgoeding: 0.12074,
-  terugleverkosten: 0.09074,
-};
+export type Netbeheerder = keyof (typeof NETBEHEER)[2026];
 
 /** Greenchoice 1 jaar vast (keuze.nl, 7-10-2026): € 0,29411 all-in, dus kaal = all-in minus EB 2026. */
 const GC_ALLIN_2026 = 0.29411;
@@ -72,7 +68,7 @@ export const BASE_SCENARIO: Scenario = {
   belasting: {
     energiebelasting: BELASTING[2026].energiebelasting,
     vermindering: BELASTING[2026].vermindering,
-    netbeheerPerJaar: NETBEHEER.Liander,
+    netbeheerPerJaar: NETBEHEER[2026].Liander,
     minVergoedingFractie: 0.5, // Wet beëindiging salderingsregeling, art. 2.34 lid 9, t/m 2029
     dalVanafUur: 23,
   },
@@ -134,8 +130,14 @@ export interface ContractPreset {
   apply: (s: Scenario) => Scenario;
 }
 
-function withTax(s: Scenario, year: 2026 | 2027): Scenario['belasting'] {
-  return { ...s.belasting, energiebelasting: BELASTING[year].energiebelasting, vermindering: BELASTING[year].vermindering };
+/**
+ * Energiebelasting van dat jaar. De netbeheerkosten van 2026 komen van je jaarnota en blijven staan; voor 2027 gelden de nieuwe
+ * tarieven van je netbeheerder (zonder netbeheerder in je profiel blijft het bedrag van de nota staan).
+ */
+export function withTax(s: Scenario, year: 2026 | 2027): Scenario['belasting'] {
+  const { energiebelasting, vermindering } = BELASTING[year];
+  const net = year === 2027 && PROFILE.netbeheerder ? { netbeheerPerJaar: NETBEHEER[2027][PROFILE.netbeheerder] } : {};
+  return { ...s.belasting, energiebelasting, vermindering, ...net };
 }
 
 /** Dynamisch contract: Tibber-tarieven als referentie (tibber.com/nl, september 2026). */
@@ -147,12 +149,12 @@ export const DYNAMISCH = { opslag: 0.018, terugleverOpslag: 0.018, terugleverBon
  */
 export const ZONNEPLAN = { opslag: 0.02, terugleverOpslag: -0.02, terugleverBonus: 0.1, vasteLeveringskostenPerMaand: 6.25 };
 
-/** Het contract dat je hebt gekozen. Het dashboard rekent de periode vanaf `ingang` hiermee. De waarden staan in profile.ts. */
+/** Je contract sinds `ingang`; de periode ervoor rekent het dashboard met het oude contract van de jaarnota. De waarden staan in profile.ts. */
 export const KEUZE = PROFILE.keuze;
 
 /**
  * Contract- en regelpakketten. Ze laten je huishouden (zon, verbruik, auto, batterij) ongemoeid.
- * "huidig" is je eigen contract zoals het op de laatste jaarnota staat.
+ * "huidig" is het contract zoals het op de laatste jaarnota staat: het vaste contract met saldering dat eind 2026 afliep.
  */
 export function makePresets(huidig: Scenario['contract']): ContractPreset[] {
   const eigenVast = {
@@ -166,8 +168,8 @@ export function makePresets(huidig: Scenario['contract']): ContractPreset[] {
   return [
     {
       id: 'nu',
-      label: '2026 · huidig vast contract (t/m 31-12) · met saldering',
-      short: 'Nu',
+      label: '2026 · vast contract · met saldering (afgelopen)',
+      short: '2026',
       apply: (s) => ({
         ...s,
         regime: 'saldering',
@@ -184,35 +186,13 @@ export function makePresets(huidig: Scenario['contract']): ContractPreset[] {
     {
       id: 'dyn2026',
       label: '2026 · dynamisch · met saldering',
-      short: 'Dynamisch nu',
+      short: 'Dynamisch 2026',
       apply: (s) => ({ ...s, regime: 'saldering', belasting: withTax(s, 2026), contract: { ...s.contract, ...dynamisch } }),
     },
     {
-      id: 'vast2027',
-      label: '2027 · Greenchoice variabel (als je niets doet) · zonder saldering',
-      short: 'Greenchoice 2027',
-      apply: (s) => ({
-        ...s,
-        regime: 'geenSaldering',
-        belasting: withTax(s, 2027),
-        contract: {
-          ...s.contract,
-          // Je vaste contract loopt af op 1-1-2027 en gaat over in Groen&Vrij Wind en Zon Variabel (brief Greenchoice)
-          type: 'vast',
-          tariefNormaal: Math.round((GC_VARIABEL_2027.totaalNormaal - BELASTING[2027].energiebelasting) * 1e5) / 1e5,
-          tariefDal: Math.round((GC_VARIABEL_2027.totaalDal - BELASTING[2027].energiebelasting) * 1e5) / 1e5,
-          vasteLeveringskostenPerMaand: Math.round(((GC_VARIABEL_2027.vastPerDag * 365) / 12) * 100) / 100,
-          // terugleververgoeding voor alle teruggeleverde stroom, met de (lagere) terugleverkosten daar weer vanaf
-          terugleververgoeding: GC_VARIABEL_2027.terugleververgoeding,
-          terugleverkostenAan: true,
-          terugleverkostenPerKwh: GC_VARIABEL_2027.terugleverkosten,
-        },
-      }),
-    },
-    {
       id: 'dyn2027',
-      label: '2027 · Zonneplan dynamisch (jouw keuze) · zonder saldering',
-      short: 'Zonneplan 2027',
+      label: '2027 · Zonneplan dynamisch (jouw contract) · zonder saldering',
+      short: 'Zonneplan',
       apply: (s) => ({ ...s, regime: 'geenSaldering', belasting: withTax(s, 2027), contract: { ...s.contract, ...zonneplan } }),
     },
   ];

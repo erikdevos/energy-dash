@@ -70,12 +70,14 @@ export async function getPriceYear(year: number): Promise<PriceYear> {
 }
 
 /**
- * "Laatste 12 maanden" als prijsjaar. Het model rekent met een kalenderjaar van 8760 uren; voor dit jaar
- * staan de echte uurprijzen van het afgelopen jaar in de uren van ROLLING_YEAR: wat in 2026 al geweest is
- * komt uit 2026 zelf, de rest van 2026 uit dezelfde dagen van 2025. Zo bevat het jaar nooit toekomstige
- * (verzonnen) prijzen en volgt de winter het huidige prijsniveau. Na 31 december 2026 is dit gewoon 2026.
+ * "Laatste 12 maanden" als prijsjaar. Het model rekent met een kalenderjaar van 8760 uren; 2026 is het vaste nummer waaronder
+ * deze set in het dashboard bekend is. De echte uurprijzen van de laatste 365 dagen staan elk op hun eigen maand, dag en uur:
+ * wat dit jaar al geweest is komt uit dit jaar, de rest uit dezelfde dagen een jaar eerder. Zo bevat de set nooit toekomstige
+ * (verzonnen) prijzen en volgt hij het huidige prijsniveau.
  */
 export const ROLLING_YEAR = 2026;
+/** Plek van een tijdstip in de rollende set; null op 29 februari. */
+export const rollingHour = (ts: number): number | null => hourOfYear(ts, new Date(ts).getUTCFullYear());
 const DAY_MS = 86_400_000;
 const ROLLING_TTL_MS = 12 * 3_600_000;
 const CHUNK_DAYS = 14; // EnergyZero weigert sommige grotere bereiken met een 400
@@ -109,16 +111,14 @@ export async function getPriceRolling(): Promise<PriceRolling> {
   const hit = await readJson<PriceRolling>(path);
   if (hit && Date.now() - Date.parse(hit.fetchedAt) < ROLLING_TTL_MS) return hit;
   try {
-    const yearEnd = Date.UTC(ROLLING_YEAR + 1, 0, 1);
-    const till = Math.min(Math.floor(Date.now() / 3_600_000) * 3_600_000, yearEnd);
+    const till = Math.floor(Date.now() / 3_600_000) * 3_600_000;
     const from = till - 365 * DAY_MS;
     const prices = new Array<number>(HOURS).fill(Number.NaN);
     for (let a = from; a < till; a += CHUNK_DAYS * DAY_MS) {
       for (const p of await fetchChunk(a, Math.min(a + CHUNK_DAYS * DAY_MS, till))) {
         const ts = Date.parse(p.readingDate);
         if (ts < from || ts >= till) continue;
-        // Uren van het jaar ervoor schuiven precies 365 dagen op: 2025 en 2026 zijn geen schrikkeljaren.
-        const h = hourOfYear(ts >= Date.UTC(ROLLING_YEAR, 0, 1) ? ts : ts + 365 * DAY_MS, ROLLING_YEAR);
+        const h = rollingHour(ts);
         if (h !== null) prices[h] = p.price;
       }
     }

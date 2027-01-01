@@ -3,8 +3,8 @@ import { PROFILE } from './profile';
 import type { Scenario } from './types';
 
 /*
- * De keuzes voor 2027. Wat al gekozen is (contract, airco, batterij) vormt samen de basis; daarnaast is er een lijst met wat
- * nog open is. Overzicht, Doel 2027 en Scenario's rekenen allemaal met de waarden van hier.
+ * De keuzes voor 2027. Het contract loopt sinds 1 januari; met wat verder al gekozen is (airco, batterij) vormt het de basis.
+ * Daarnaast is er een lijst met wat nog open is. Overzicht, Doel 2027 en Scenario's rekenen allemaal met de waarden van hier.
  *
  * Airco: hij hangt straks in de woonkamer en neemt daar grotendeels de radiator over. Dat is niet alle elektrische verwarming:
  * volgens de metingen van november en december 2026 is de woonkamer ca. 65% van de radiatorstroom. Met 85% daarvan komt het
@@ -23,17 +23,6 @@ export const metBatterij = (s: Scenario): Scenario => ({ ...s, batterij: { ...BA
 
 /** De basis voor 2027: je huishouden van nu met de keuzes die al gemaakt zijn. */
 export const maakBasis = (start: Scenario, contract: ContractPreset): Scenario => contract.apply(metBatterij(metAirco(start)));
-
-/** Alleen het contract en de regels wisselen; je huishouden en je aannames over de markt blijven staan. */
-export function metContract(s: Scenario, start: Scenario, contract: ContractPreset): Scenario {
-  const c = contract.apply(start);
-  return {
-    ...s,
-    regime: c.regime,
-    belasting: { ...s.belasting, energiebelasting: c.belasting.energiebelasting, vermindering: c.belasting.vermindering },
-    contract: { ...c.contract, prijsSchaal: s.contract.prijsSchaal, afschakelenBijNegatief: s.contract.afschakelenBijNegatief },
-  };
-}
 
 export interface Keuze {
   id: string;

@@ -6,7 +6,7 @@ import type { Scenario, YearData } from './types';
 
 /*
  * Doel: de extra kosten door het einde van de saldering zo klein mogelijk maken.
- * Vertrekpunt is het dynamische contract (jouw keuze). Daarna: welke maatregelen in gedrag of verbruik halen het meeste terug,
+ * Vertrekpunt is het dynamische contract van nu. Daarna: welke maatregelen in gedrag of verbruik halen het meeste terug,
  * in welke volgorde, en wat voegt een thuisbatterij nog toe als alles al is gedaan?
  */
 
@@ -82,25 +82,22 @@ export interface GoalStep {
 }
 
 export interface Goal {
-  /** kosten nu, met saldering */
-  now: number;
-  /** 2027 vast contract, niets veranderd */
-  vast: number;
-  /** 2027 dynamisch, niets veranderd */
+  /** kosten in 2026, met saldering en het vaste contract */
+  before: number;
+  /** kosten nu: dynamisch zonder saldering, niets veranderd */
   dyn: number;
-  /** extra kosten door het einde van de saldering, met dynamisch contract en zonder maatregelen */
+  /** extra kosten door het einde van de saldering, zonder maatregelen */
   extra: number;
   steps: GoalStep[];
-  /** 2027 dynamisch met alle maatregelen */
+  /** kosten per jaar met alle maatregelen */
   end: number;
-  /** extra kosten die overblijven na alle maatregelen (kan negatief zijn: dan zit je lager dan nu) */
+  /** extra kosten die overblijven na alle maatregelen (kan negatief zijn: dan zit je lager dan in 2026) */
   remaining: number;
 }
 
-export function computeGoal(start: Scenario, presets: Record<'nu' | 'vast2027' | 'dyn2027', ContractPreset>, data: YearData): Goal {
+export function computeGoal(start: Scenario, presets: Record<'nu' | 'dyn2027', ContractPreset>, data: YearData): Goal {
   const cost = (s: Scenario) => run(presets.dyn2027.apply(s), data).total;
-  const now = run(presets.nu.apply(start), data).total;
-  const vast = run(presets.vast2027.apply(start), data).total;
+  const before = run(presets.nu.apply(start), data).total;
   const dyn = cost(start);
   const all = levers(start);
   const everything = all.reduce((s, l) => l.apply(s), start);
@@ -130,7 +127,7 @@ export function computeGoal(start: Scenario, presets: Record<'nu' | 'vast2027' |
     currentCost = bestCost;
     rest = rest.filter((l) => l.id !== best.id);
   }
-  return { now, vast, dyn, extra: dyn - now, steps, end, remaining: end - now };
+  return { before, dyn, extra: dyn - before, steps, end, remaining: end - before };
 }
 
 export interface BatteryRow {
@@ -150,7 +147,7 @@ export interface BatterySpec {
   rendement?: number;
 }
 
-/** Wat levert een batterij van een bepaalde grootte en vermogen op (dynamisch contract 2027)? */
+/** Wat levert een batterij van een bepaalde grootte en vermogen op (dynamisch contract)? */
 export function batteryOptions(start: Scenario, planned: Scenario, preset: ContractPreset, data: YearData, specs: BatterySpec[]): BatteryRow[] {
   const cost = (s: Scenario) => run(preset.apply(s), data).total;
   const off = (s: Scenario): Scenario => ({ ...s, batterij: { ...s.batterij, aan: false } });

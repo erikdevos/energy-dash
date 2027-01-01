@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { api, type Aanbieding, type MeterDagen } from '../lib/api';
 import { usePoll } from '../lib/usePoll';
+import type { Scenario } from '../model/types';
 import { Card } from './Card';
 import { fmt, niceTicks } from './charts/scale';
 import '../styles/winter.css';
@@ -8,7 +9,7 @@ import '../styles/winter.css';
 /*
  * Wat als de winter tegenvalt? De afname in de winter schommelt veel van jaar tot jaar (vooral door hoeveel de pelletkachel doet),
  * en de winter bepaalt de kosten onder een dynamisch contract. Deze kaart rekent de laatste twaalf maanden na met de gemiddelde
- * prijzen uit je Zonneplan-aanbod, en vervangt dan de winterperiode door die van eerdere jaren. Het is een benadering met vaste
+ * prijzen uit je Zonneplan-aanbod (energiebelasting en netbeheer van je contract nu, want het aanbod rekende nog met 2026), en vervangt dan de winterperiode door die van eerdere jaren. Het is een benadering met vaste
  * gemiddelde tarieven per kWh: de echte prijs per uur (duurder in winteravonden) zit er niet in.
  */
 
@@ -25,12 +26,12 @@ interface Rates {
   offerImp: number;
 }
 
-function ratesFrom(a: Aanbieding): Rates {
+function ratesFrom(a: Aanbieding, { belasting: b }: Scenario): Rates {
   const r = a.regels;
   return {
-    perKwhImp: (r.verbruik + r.energiebelasting) / a.afnameKwh,
+    perKwhImp: r.verbruik / a.afnameKwh + b.energiebelasting,
     perKwhExp: -(r.terugleververgoeding + r.zonnebonus + r.ebTeruggave) / a.terugKwh,
-    perMonthFixed: (r.inkoopvergoeding + r.vasteKosten + r.netbeheer + r.verminderingEB) / 12,
+    perMonthFixed: (r.inkoopvergoeding + r.vasteKosten + b.netbeheerPerJaar - b.vermindering) / 12,
     offerYear: a.jaarkosten,
     offerMonth: a.perMaand,
     offerImp: a.afnameKwh,
@@ -92,14 +93,14 @@ function model(meter: MeterDagen, rates: Rates) {
   return { through, i12, e12, now, seg: { from: wFrom, to: wTo, days: seg.length, perDay: sum(seg, imp) / Math.max(1, seg.length) }, alt, months, peak };
 }
 
-export function WinterRiskCard() {
+export function WinterRiskCard({ contract }: { contract: Scenario }) {
   const fetchMeter = useCallback(() => api.meterDagen(), []);
   const fetchOffer = useCallback(() => api.aanbiedingen(), []);
   const meter = usePoll<MeterDagen>(fetchMeter, 30 * 60_000);
   const offers = usePoll<{ aanbiedingen: Aanbieding[] }>(fetchOffer, 30 * 60_000);
   const [hover, setHover] = useState<number | null>(null);
   const offer = useMemo(() => offers.data?.aanbiedingen.filter((a) => a.contractId === 'zonneplan').sort((a, b) => b.datum.localeCompare(a.datum))[0], [offers.data]);
-  const m = useMemo(() => (meter.data && offer ? model(meter.data, ratesFrom(offer)) : null), [meter.data, offer]);
+  const m = useMemo(() => (meter.data && offer ? model(meter.data, ratesFrom(offer, contract)) : null), [meter.data, offer, contract]);
 
   const title = 'Wat als de winter tegenvalt?';
   if (!offer || !m) {
@@ -109,7 +110,7 @@ export function WinterRiskCard() {
       </Card>
     );
   }
-  const rates = ratesFrom(offer);
+  const rates = ratesFrom(offer, contract);
   const rows = [{ label: 'laatste 12 maanden', value: m.now, sub: `${fmt.int(m.i12)} kWh afname` }, ...m.alt.map((a) => ({ label: `winter als ${a.label}`, value: a.eur, sub: `${fmt.int(a.imp)} kWh afname` }))];
   const W = 760;
   const H = 190;
@@ -146,7 +147,7 @@ export function WinterRiskCard() {
         </div>
       </div>
       <p className="hint">
-        De winterperiode in deze berekening loopt van {m.seg.from} t/m {m.seg.to} ({m.seg.days} dagen), met dit jaar gemiddeld {fmt.one(m.seg.perDay)} kWh afname per dag. De rijen met een eerdere winter nemen alleen die periode over en laten de rest van het jaar zoals het was.
+        De winterperiode in deze berekening loopt van {m.seg.from} t/m {m.seg.to} ({m.seg.days} dagen), met nu gemiddeld {fmt.one(m.seg.perDay)} kWh afname per dag. De rijen met een eerdere winter nemen alleen die periode over en laten de rest van het jaar zoals het was.
       </p>
 
       <div className="solar-readout" aria-live="polite">
@@ -191,9 +192,9 @@ export function WinterRiskCard() {
         <line x1={PAD.l} x2={W - PAD.r} y1={y(offer.perMaand)} y2={y(offer.perMaand)} className="winter-offer-line" />
       </svg>
       <p className="hint">
-        Gerekend met vaste gemiddelden uit het aanbod: {fmt.perKwh(rates.perKwhImp)} per kWh afname (verbruik plus energiebelasting), {fmt.perKwh(rates.perKwhExp)} per kWh teruglevering (inclusief zonnebonus) en {fmt.eur2(rates.perMonthFixed)} per maand
+        Gerekend met vaste gemiddelden uit het aanbod, met de energiebelasting en netbeheerkosten van 2027 (het aanbod zelf gebruikte nog die van 2026): {fmt.perKwh(rates.perKwhImp)} per kWh afname (verbruik plus energiebelasting), {fmt.perKwh(rates.perKwhExp)} per kWh teruglevering (inclusief zonnebonus) en {fmt.eur2(rates.perMonthFixed)} per maand
         aan vaste kosten na aftrek van de vermindering. De echte prijs per uur is in winteravonden hoger en in zonnige middagen lager, dus de werkelijke uitkomst wijkt af. Het verloop per maand laat zien hoeveel buffer je in
-        de winter nodig hebt als het voorschot vast blijft; hoe Zonneplan afrekent weet ik niet. De kosten in de winter van dit jaar zijn hoger doordat de pelletkachel een tijd stuk was.
+        de winter nodig hebt als het voorschot vast blijft; hoe Zonneplan afrekent weet ik niet. De kosten van deze winter zijn hoger doordat de pelletkachel een tijd stuk was.
       </p>
     </Card>
   );

@@ -10,7 +10,8 @@ import { Rich } from './Rich';
 interface Props {
   /** je huidige situatie: oude boiler, "na gebruik" opwarmen */
   start: Scenario;
-  presets: { nu: ContractPreset; vast2027: ContractPreset; dyn2027: ContractPreset };
+  /** je contract van nu */
+  contract: ContractPreset;
   data: YearData;
 }
 
@@ -24,7 +25,7 @@ function terug(netto: number, besparing: number): string {
 }
 
 /** Daikin Altherma M HW 200 L (EKHHE200CV37) tegenover de oude boiler: kosten, stroom, besparing en terugverdientijd. */
-export function BoilerCard({ start, presets, data }: Props) {
+export function BoilerCard({ start, contract, data }: Props) {
   const [prijs, setPrijs] = useState(start.verbruik.boilerPrijs);
   const [subsidie, setSubsidie] = useState(start.verbruik.boilerSubsidie);
   const [cop, setCop] = useState(start.verbruik.boilerCop);
@@ -34,25 +35,19 @@ export function BoilerCard({ start, presets, data }: Props) {
     const huidig: Scenario = { ...start, verbruik: { ...start.verbruik, boiler: 'huidig', warmwaterTiming: 'naGebruik' } };
     const daikin = (t: Timing): Scenario => ({ ...start, verbruik: { ...start.verbruik, boiler: 'warmtepomp', warmwaterTiming: t, boilerCop: cop } });
     const sumBoiler = (s: Scenario) => run(s, data).components.boiler.reduce((a, b) => a + b, 0);
-    const contracts = [
-      { id: 'nu', label: 'Nu, met saldering', preset: presets.nu },
-      { id: 'vast2027', label: '2027, Greenchoice variabel', preset: presets.vast2027 },
-      { id: 'dyn2027', label: '2027, dynamisch', preset: presets.dyn2027 },
+    const cost = (x: Scenario) => run(contract.apply(x), data).total;
+    const base = cost(huidig);
+    const rows = [
+      { id: 'naGebruik' as const, label: 'Na gebruik', cost: cost(daikin('naGebruik')) },
+      { id: 'zon' as const, label: 'Op zonuren', cost: cost(daikin('zon')) },
     ];
-    const rows = contracts.map((c) => {
-      const base = run(c.preset.apply(huidig), data).total;
-      const sun = run(c.preset.apply(daikin('zon')), data).total;
-      const plain = run(c.preset.apply(daikin('naGebruik')), data).total;
-      return { ...c, base, sun, plain };
-    });
-    return { kwhNu: sumBoiler(huidig), kwhDaikin: sumBoiler(daikin(timing)), rows };
-  }, [start, presets, data, cop, timing]);
+    return { kwhNu: sumBoiler(huidig), kwhDaikin: sumBoiler(daikin(timing)), base, rows };
+  }, [start, contract, data, cop, timing]);
 
   const netto = Math.max(0, prijs - subsidie);
   const kwhSaved = calc.kwhNu - calc.kwhDaikin;
-  const kiesBesparing = (r: (typeof calc.rows)[number]) => r.base - (timing === 'zon' ? r.sun : r.plain);
-  const dyn = calc.rows[2];
-  const sunExtra = dyn ? dyn.plain - dyn.sun : 0;
+  const saving = calc.base - calc.rows.find((r) => r.id === timing)!.cost;
+  const sunExtra = calc.rows[0].cost - calc.rows[1].cost;
 
   return (
     <Card
@@ -74,9 +69,9 @@ export function BoilerCard({ start, presets, data }: Props) {
           </span>
         </div>
         <div className="kpi">
-          <span className="kpi-label">Besparing, 2027 dynamisch</span>
-          <strong className="kpi-value">{dyn ? fmt.eur(kiesBesparing(dyn)) : '-'} per jaar</strong>
-          <span className="kpi-sub">terugverdiend in {dyn ? terug(netto, kiesBesparing(dyn)) : '-'}</span>
+          <span className="kpi-label">Besparing</span>
+          <strong className="kpi-value">{fmt.eur(saving)} per jaar</strong>
+          <span className="kpi-sub">terugverdiend in {terug(netto, saving)}</span>
         </div>
       </div>
 
@@ -84,7 +79,7 @@ export function BoilerCard({ start, presets, data }: Props) {
         <table className="data-table">
           <thead>
             <tr>
-              <th scope="col">Contract</th>
+              <th scope="col">Daikin warmt op</th>
               <th scope="col">Kosten oude boiler</th>
               <th scope="col">Kosten Daikin</th>
               <th scope="col">Besparing per jaar</th>
@@ -92,25 +87,21 @@ export function BoilerCard({ start, presets, data }: Props) {
             </tr>
           </thead>
           <tbody>
-            {calc.rows.map((r) => {
-              const withBoiler = timing === 'zon' ? r.sun : r.plain;
-              const saving = r.base - withBoiler;
-              return (
-                <tr key={r.id}>
-                  <th scope="row">{r.label}</th>
-                  <td>{fmt.eur(r.base)}</td>
-                  <td>{fmt.eur(withBoiler)}</td>
-                  <td>{fmt.eur(saving)}</td>
-                  <td>{terug(netto, saving)}</td>
-                </tr>
-              );
-            })}
+            {calc.rows.map((r) => (
+              <tr key={r.id}>
+                <th scope="row">{r.label}</th>
+                <td>{fmt.eur(calc.base)}</td>
+                <td>{fmt.eur(r.cost)}</td>
+                <td>{fmt.eur(calc.base - r.cost)}</td>
+                <td>{terug(netto, calc.base - r.cost)}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
       <Rich as="p" className="hint">
-        Kosten zijn de totale stroomkosten van het huis per jaar (incl. vaste kosten en belasting), alleen de boiler verschilt. Onder saldering levert de besparing weinig meer op dan
-        de lagere stroomvraag; vanaf 2027 is opwarmen op zonuren meer waard dan opwarmen op een willekeurig moment{dyn ? ` (ca. ${fmt.eur(sunExtra)} per jaar bij dynamisch)` : ''}.
+        Kosten zijn de totale stroomkosten van het huis per jaar (incl. vaste kosten en belasting), alleen de boiler verschilt. Zonder saldering is opwarmen op
+        zonuren meer waard dan op een willekeurig moment: ca. {fmt.eur(sunExtra)} per jaar.
       </Rich>
 
       <div className="controls">

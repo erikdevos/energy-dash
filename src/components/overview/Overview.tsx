@@ -9,7 +9,6 @@ import type { Outcome, Scenario } from '../../model/types';
 import { Card } from '../Card';
 import { Segmented } from '../controls';
 import { fmt } from '../charts/scale';
-import { TermijnInput } from '../TermijnInput';
 import { EnergySplit } from './EnergySplit';
 import { Waterfall } from './Waterfall';
 import { Rich } from '../Rich';
@@ -18,34 +17,32 @@ export type Tab = 'overzicht' | 'doel' | 'nu' | 'meters' | 'verbruik' | 'zonnepa
 
 interface Props {
   settlement: Settlement | null;
-  termijnbedrag: number;
-  onTermijnbedrag: (v: number) => void;
-  /** kosten nu (huidig contract) */
+  /** kosten per jaar in 2026, met saldering en het oude contract */
+  before: number;
+  /** kosten per jaar met je contract van nu, zonder en met plannen */
   now: number;
-  /** 2027 met het gekozen contract, zonder en met plannen */
-  statusQuo2027: number;
-  withPlans2027: number;
-  contract: 'dyn2027' | 'vast2027';
-  onContract: (c: 'dyn2027' | 'vast2027') => void;
+  withPlans: number;
   steps: Step[];
   plansOn: Record<PlanId, boolean>;
   onTogglePlan: (id: PlanId) => void;
   insights: Insight[];
   onTab: (t: Tab) => void;
-  /** je gekozen contract vanaf 2027, voor de kosten per maand op je eigen metingen */
+  /** je contract van nu, voor de kosten per maand op je eigen metingen */
   keuzeContract: Scenario | null;
   nowOutcome: Outcome;
   plannedOutcome: Outcome | null;
 }
 
-const contractName = { dyn2027: 'Zonneplan-contract (dynamisch)', vast2027: 'Greenchoice variabel' };
+const datum = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 
 export function Overview(p: Props) {
   const anyPlan = Object.values(p.plansOn).some(Boolean);
   const [splitView, setSplitView] = useState<'balken' | 'treemap'>('balken');
   const s = p.settlement;
-  // hoort bij het bedrag in de titel: met je plannen als die aan staan
-  const delta = (anyPlan ? p.withPlans2027 : p.statusQuo2027) - p.now;
+  const extra = p.now - p.before;
+  const voorschot = KEUZE.voorschotPerMaand * 12;
+  const tekort = p.now - voorschot;
+  const saved = p.now - p.withPlans;
   // het plan dat het meest oplevert, van de plannen die aanstaan
   const bestPlan = p.steps.filter((x) => x.kind === 'delta' && x.toggle?.on && x.value < 0).sort((a, b) => a.value - b.value)[0];
   return (
@@ -56,18 +53,16 @@ export function Overview(p: Props) {
             <span className="eyebrow">Jouw situatie</span>
             <h2 className="sit-title">
               {anyPlan
-                ? `Vanaf 2027 betaal je zo'n ${fmt.eur(p.withPlans2027)} per jaar voor stroom, met jouw plannen en na het stoppen van saldering.`
-                : `Vanaf 2027 betaal je zo'n ${fmt.eur(p.statusQuo2027)} per jaar voor stroom na het stoppen van saldering.`}
+                ? `Je betaalt nu zo'n ${fmt.eur(p.now)} per jaar voor stroom. Met je plannen wordt dat ${fmt.eurTerug(p.withPlans)}.`
+                : `Je betaalt nu zo'n ${fmt.eur(p.now)} per jaar voor stroom.`}
             </h2>
             <Rich as="p" className="sit-sub">
-              Per 1 januari 2027: {KEUZE.leverancier} {KEUZE.naam}, voorschot {fmt.eur2(KEUZE.voorschotPerMaand)} per maand (aanbod {fmt.eur(KEUZE.jaarkostenAanbod)} per jaar).
+              Sinds {datum(KEUZE.ingang)} heb je {KEUZE.leverancier} {KEUZE.naam} en is de saldering voorbij. Met hetzelfde verbruik kwam je in 2026 uit op {fmt.eurTerug(p.before)}; een jaar
+              is nu dus {fmt.eur(Math.abs(extra))} {extra >= 0 ? 'duurder' : 'goedkoper'}.
             </Rich>
             <Rich as="p" className="sit-sub">
-              {delta > 0
-                ? `Dat is ${fmt.eur(delta)} meer dan nu, vooral doordat de saldering stopt.`
-                : `Dat is ${fmt.eur(-delta)} minder dan nu.`}{' '}
               {anyPlan
-                ? `Je plannen schelen zo'n ${fmt.eur(p.statusQuo2027 - p.withPlans2027)} per jaar${bestPlan ? `, met ${bestPlan.label.toLowerCase()} als grootste besparing (${fmt.eur(-bestPlan.value)} per jaar)` : ''}.`
+                ? `Je plannen halen daar ${fmt.eur(saved)} per jaar van terug${bestPlan ? `, met ${bestPlan.label.toLowerCase()} als grootste besparing (${fmt.eur(-bestPlan.value)})` : ''}.`
                 : 'Zet hieronder je plannen aan om te zien wat ze opleveren.'}
             </Rich>
           </div>
@@ -78,42 +73,47 @@ export function Overview(p: Props) {
           </div>
         </div>
         <div className="sit-stats">
-          <div className="stat-block">
-            <span className="kpi-label">Dit jaar · eindnota 31 december</span>
-            {s ? (
+          {s ? (
+            <div className="stat-block">
+              <span className="kpi-label">Oude contract · eindafrekening</span>
               <span className={`kpi-value ${s.saldo <= 0 ? 'good' : 'bad'}`}>
-                {s.saldo <= 0 ? fmt.eur(-s.saldo) : fmt.eur(s.saldo)} <small className="kpi-unit">{s.saldo <= 0 ? 'terug' : 'bijbetalen'}</small>
+                {fmt.eur(Math.abs(s.saldo))} <small className="kpi-unit">{s.saldo <= 0 ? 'terug' : 'bijbetalen'}</small>
               </span>
-            ) : (
-              <span className="kpi-value">-</span>
-            )}
-            <Rich as="span" className="kpi-sub">Je vaste contract én de saldering stoppen op 1 januari 2027.</Rich>
-            <div className="kpi-inline">
-              <span className="k">Termijnbedrag per maand</span>
-              <TermijnInput value={p.termijnbedrag} onChange={p.onTermijnbedrag} />
+              <Rich as="span" className="kpi-sub">
+                {s.eindstand ? `verwacht, uit je meterstanden op ${datum(s.tot)}.` : 'verwacht volgens het model; de meterstand op de einddatum ontbreekt.'}
+              </Rich>
+              <button type="button" className="link-btn" onClick={() => p.onTab('gegevens')}>
+                Bekijk de opbouw
+              </button>
             </div>
-          </div>
+          ) : (
+            <div className="stat-block">
+              <span className="kpi-label">2026 · met saldering</span>
+              <span className="kpi-value">{fmt.eurTerug(p.before)}</span>
+              <Rich as="span" className="kpi-sub">met het oude vaste contract en hetzelfde verbruik.</Rich>
+            </div>
+          )}
           <div className="stat-block">
-            <span className="kpi-label">Vanaf 2027 · zonder plannen</span>
+            <span className="kpi-label">Nu · zonder plannen</span>
             <span className="kpi-value">
-              {fmt.eur(p.statusQuo2027)} <small className="kpi-unit">per jaar</small>
+              {fmt.eur(p.now)} <small className="kpi-unit">per jaar</small>
             </span>
             <Rich as="span" className="kpi-sub">
-              met een {contractName[p.contract]}. Nu is dat {fmt.eurPerJaar(p.now)}.
+              Je voorschot is {fmt.eur2(KEUZE.voorschotPerMaand)} per maand, {fmt.eur(voorschot)} per jaar: {Math.abs(tekort) < 25 ? 'ongeveer genoeg' : `${fmt.eur(Math.abs(tekort))} te ${tekort > 0 ? 'weinig' : 'veel'}`}.
             </Rich>
           </div>
           <div className="stat-block highlight">
-            <span className="kpi-label">Vanaf 2027 · met jouw plannen</span>
+            <span className="kpi-label">Straks · met jouw plannen</span>
             {anyPlan ? (
               <span className="kpi-value good">
-                {fmt.eur(p.withPlans2027)} <small className="kpi-unit">per jaar</small>
+                {fmt.eur(Math.abs(p.withPlans))} <small className="kpi-unit">{p.withPlans < 0 ? 'terug per jaar' : 'per jaar'}</small>
               </span>
             ) : (
               <span className="kpi-value empty">Kies een plan</span>
             )}
             <Rich as="span" className="kpi-sub">
               {anyPlan
-                ? `Je plannen schelen zo'n ${fmt.eur(p.statusQuo2027 - p.withPlans2027)} per jaar.`
+                ? `${fmt.eur(saved)} per jaar minder dan nu, over een heel jaar met die plannen.`
                 : 'Zet hieronder een plan aan (airco, apparaten overdag, thuisbatterij) en zie wat het oplevert.'}
             </Rich>
           </div>
@@ -121,25 +121,9 @@ export function Overview(p: Props) {
       </section>
 
       <Card
-        title="De weg naar 2027"
-        subtitle="Wat er met je jaarlijkse stroomkosten gebeurt als de saldering stopt, en wat elk plan terugwint."
+        title="Van saldering naar straks"
+        subtitle="Wat het einde van de saldering met je jaarlijkse stroomkosten doet, en wat elk plan terugwint."
         className="span-2"
-        actions={
-          <div className="chip-row" role="radiogroup" aria-label="Contract in 2027">
-            {(['dyn2027', 'vast2027'] as const).map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={p.contract === c}
-                className={`chip ${p.contract === c ? 'chip-on' : ''}`}
-                onClick={() => p.onContract(c)}
-              >
-                {c === 'dyn2027' ? 'Zonneplan (jouw keuze)' : 'Greenchoice (niets doen)'}
-              </button>
-            ))}
-          </div>
-        }
       >
         <div className="plan-toggles" aria-label="Jouw plannen">
           <span className="k">Jouw plannen:</span>
@@ -181,7 +165,7 @@ export function Overview(p: Props) {
 
       {p.keuzeContract && <MaandKostenCard contract={p.keuzeContract} />}
 
-      <WinterRiskCard />
+      {p.keuzeContract && <WinterRiskCard contract={p.keuzeContract} />}
 
       <Card
         title="Waar gaat je stroom naartoe"

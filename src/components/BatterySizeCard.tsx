@@ -11,7 +11,7 @@ import { Rich } from './Rich';
 
 /*
  * Hoe groot moet de batterij zijn? Twee kijkrichtingen naast elkaar:
- *  - het model: wat een batterij van deze grootte per jaar bespaart met Zonneplan dynamisch in 2027;
+ *  - het model: wat een batterij van deze grootte per jaar bespaart met je dynamische contract;
  *  - je eigen metingen: hoeveel kWh een batterij van deze grootte in het afgelopen jaar had kunnen verplaatsen van
  *    overdag (overschot) naar 's avonds en 's nachts (afname), per dag gerekend.
  * Het draait om de laatste kolom: wat levert een extra kWh capaciteit op, en hoe lang duurt het voor die extra kWh zich terugbetaalt.

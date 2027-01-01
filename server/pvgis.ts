@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { CACHE_DIR, DATA_DIR, cached, readJson, writeJson } from './cache.ts';
-import { hourOfYear, ROLLING_YEAR } from './prices.ts';
+import { hourOfYear, rollingHour, ROLLING_YEAR } from './prices.ts';
 
 /**
  * Uurlijkse zonne-opwek per kWp en buitentemperatuur via PVGIS (EU JRC).
@@ -85,8 +85,8 @@ export async function getWeatherYear(q: PvQuery): Promise<WeatherYear> {
  * "Laatste 12 maanden" als weerjaar: het echte weer van het afgelopen jaar van Open-Meteo (ERA5-archief, de laatste
  * dagen uit de verwachting-API), per uur: temperatuur en zonnestraling op het schuine vlak van jouw dak.
  * PVGIS (SARAH3) loopt maar tot en met 2023, dus voor recent weer is dit de bron. Net als bij de prijzen staan de
- * uren in een kalenderjaar van 8760 uur (ROLLING_YEAR): wat dit jaar al geweest is komt uit dit jaar zelf, de rest
- * uit dezelfde dagen een jaar eerder. Zo past het weer precies bij de prijsset en bij de gemeten maanden.
+ * uren op hun eigen maand, dag en uur in een jaar van 8760 uur: wat dit jaar al geweest is komt uit dit jaar zelf, de
+ * rest uit dezelfde dagen een jaar eerder. Zo past het weer precies bij de prijsset en bij de gemeten maanden.
  */
 const DAY_MS = 86_400_000;
 const ROLLING_TTL_MS = 12 * 3_600_000;
@@ -144,7 +144,7 @@ async function fetchRollingAspect(q: Omit<PvQuery, 'year'>, aspect: number, from
   const temp = new Array<number>(HOURS).fill(Number.NaN);
   const gti = new Array<number>(HOURS).fill(Number.NaN);
   for (let s = from; s < till; s += 3_600_000) {
-    const h = hourOfYear(s >= Date.UTC(ROLLING_YEAR, 0, 1) ? s : s + 365 * DAY_MS, ROLLING_YEAR);
+    const h = rollingHour(s);
     if (h === null) continue;
     const a = byLabel.get(s);
     const b = byLabel.get(s + 3_600_000);
@@ -200,7 +200,7 @@ export async function getWeatherRolling(q: Omit<PvQuery, 'year'>): Promise<Weath
   const hit = await readJson<WeatherRolling>(path);
   if (hit && Date.now() - Date.parse(hit.fetchedAt) < ROLLING_TTL_MS) return hit;
   try {
-    const till = Math.min(Math.floor(Date.now() / 3_600_000) * 3_600_000, Date.UTC(ROLLING_YEAR + 1, 0, 1));
+    const till = Math.floor(Date.now() / 3_600_000) * 3_600_000;
     const from = till - 365 * DAY_MS;
     const list = aspects(q.orientation);
     const series = [];
@@ -226,7 +226,7 @@ export async function getWeatherRolling(q: Omit<PvQuery, 'year'>): Promise<Weath
     }
     const slots: Array<[number, number]> = [];
     for (let s = from; s < till; s += 3_600_000) {
-      const h = hourOfYear(s >= Date.UTC(ROLLING_YEAR, 0, 1) ? s : s + 365 * DAY_MS, ROLLING_YEAR);
+      const h = rollingHour(s);
       if (h !== null) slots.push([s, h]);
     }
     const factors = await measuredMonthFactors(pvPerKwp, slots);

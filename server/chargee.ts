@@ -351,6 +351,31 @@ async function today(): Promise<Reading['today']> {
   return { ...sum, imp: Math.round(sum.imp * 1000) / 1000, exp: Math.round(sum.exp * 1000) / 1000 };
 }
 
+/**
+ * De meterstanden op een tijdstip (bijvoorbeeld de dag dat een contract eindigt). Valt het tijdstip in een gat, dan verdelen de
+ * uurtotalen van de tweede meter dat gat; `geschat` zegt dat het geen afgelezen stand is. null als er rond dat tijdstip niets is gemeten.
+ */
+async function meterAt(t: number): Promise<{ t: string; meter: Meter; geschat: boolean } | null> {
+  const rec = store.all.find((r) => Date.parse(r.t) + r.min * 60_000 >= t);
+  if (!rec || Date.parse(rec.t) > t) return null;
+  const end = Date.parse(rec.t) + rec.min * 60_000;
+  // van de eindstand van dit vak terugrekenen naar het tijdstip
+  const na = { impN: 0, impD: 0, expN: 0, expD: 0 };
+  for (const r of end > t ? await filled(t) : []) {
+    const from = Date.parse(r.t);
+    const till = from + r.min * 60_000;
+    const deel = Math.max(0, Math.min(till, end) - Math.max(from, t)) / (till - from);
+    if (deel > 0) for (const k of ['impN', 'impD', 'expN', 'expD'] as const) na[k] += r[k] * deel;
+  }
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  const [importT1, importT2, exportT1, exportT2] = rec.m;
+  return {
+    t: new Date(t).toISOString(),
+    meter: { importT1: r3(importT1 - na.impD), importT2: r3(importT2 - na.impN), exportT1: r3(exportT1 - na.expD), exportT2: r3(exportT2 - na.expN) },
+    geschat: end > t,
+  };
+}
+
 /** Het verzamelen overnemen als niemand anders het doet. */
 async function tryBecomeCollector(): Promise<boolean> {
   if (!(await acquireLock())) return false;
@@ -406,6 +431,11 @@ export const chargee = {
       };
     }
     return { ...latest, today: await today(), error: lastError };
+  },
+  /** meterstanden op een tijdstip (ms) in het verleden */
+  async meterAt(t: number) {
+    await freshStore();
+    return meterAt(t);
   },
   async history(days: number, res: number): Promise<{ mode: 'live' | 'mock'; res: number; buckets: Bucket[]; first?: string; records: number }> {
     await freshStore();

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { monthlyCosts, run } from '../model/costs';
 import { batteryOptions, batterySweep, sequence, type Goal } from '../model/goal';
-import type { ContractPreset } from '../model/defaults';
+import { KEUZE, type ContractPreset } from '../model/defaults';
 import type { Step } from '../model/overview';
 import type { Scenario, YearData } from '../model/types';
 import { Card } from './Card';
@@ -22,10 +22,7 @@ interface Props {
   /** je startpunt met je eigen plannen aan, voor de vergelijking "na de overige maatregelen" */
   planned: Scenario;
   dyn2027: ContractPreset;
-  presets: { nu: ContractPreset; vast2027: ContractPreset; dyn2027: ContractPreset };
   data: YearData;
-  /** je huidige termijnbedrag per maand */
-  termijnbedrag: number;
 }
 
 const SIZES = [2, 3, 4, 5, 10, 15, 20];
@@ -51,7 +48,7 @@ function PaybackNote({ years, fastest }: { years: number; fastest: boolean }) {
   );
 }
 
-export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnbedrag }: Props) {
+export function GoalTab({ goal, start, planned, dyn2027, data }: Props) {
   const [basis, setBasis] = useState<'nu' | 'plannen'>('plannen');
   const [perKwh, setPerKwh] = useState(Math.round(start.batterij.aanschafprijs / Math.max(1, start.batterij.capaciteitKwh)));
   // kleine stekkerbatterijen: jouw verwachting (€ 1.000-1.500 voor 2-4 kWh), geen offerte
@@ -93,9 +90,8 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
   );
 
   const steps: Step[] = [
-    { label: 'Nu', detail: 'huidig contract, met saldering', value: goal.now, kind: 'total' },
-    { label: 'Einde saldering, vast contract', value: goal.vast - goal.now, kind: 'delta' },
-    { label: 'Dynamisch contract', detail: 'jouw keuze', value: goal.dyn - goal.vast, kind: 'delta' },
+    { label: '2026', detail: 'vast contract, met saldering', value: goal.before, kind: 'total' },
+    { label: 'Einde saldering', detail: `${KEUZE.leverancier} ${KEUZE.naam}, tarieven 2027`, value: goal.extra, kind: 'delta' },
     ...seq.rows.map((r) => ({
       label: r.lever.label,
       detail: r.lever.soort === 'besloten' ? 'staat al vast, kost niets extra' : r.lever.soort === 'gedrag' ? 'gedrag, kost niets' : 'investering',
@@ -103,9 +99,9 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
       kind: 'delta' as const,
       toggle: { on: r.on, onChange: (on: boolean) => setLever(r.lever.id, on) },
     })),
-    { label: '2027 met jouw keuzes', value: seq.end, kind: 'total' },
+    { label: 'Straks met jouw keuzes', value: seq.end, kind: 'total' },
   ];
-  const remaining = seq.end - goal.now;
+  const remaining = seq.end - goal.before;
   const sumOf = (soort: string) => seq.rows.filter((r) => r.lever.soort === soort).reduce((a, r) => a + r.saving, 0);
   const besloten = sumOf('besloten');
   const gedragSaving = sumOf('gedrag');
@@ -130,10 +126,10 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
             <h2 className="sit-title">
               {remaining > 0
                 ? `Van ${fmt.eur(goal.extra)} extra kosten naar ${fmt.eur(remaining)} extra per jaar.`
-                : `Van ${fmt.eur(goal.extra)} extra kosten naar ${fmt.eur(-remaining)} onder je kosten van nu.`}
+                : `Van ${fmt.eur(goal.extra)} extra kosten naar ${fmt.eur(-remaining)} onder je kosten van 2026.`}
             </h2>
             <Rich as="p" className="sit-sub">
-              Zonder maatregelen kost het einde van de saldering je {fmt.eur(goal.extra)} per jaar extra. Met wat al vaststaat, gedrag dat niets kost en
+              Zonder maatregelen kost het einde van de saldering je {fmt.eur(goal.extra)} per jaar extra ten opzichte van 2026. Met wat al vaststaat, gedrag dat niets kost en
               de investeringen hieronder haal je daar {fmt.eur(maatregelen)} van terug.
             </Rich>
           </div>
@@ -144,7 +140,7 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
             <span className="kpi-value">
               {fmt.eur(goal.extra)} <small className="kpi-unit">per jaar</small>
             </span>
-            <Rich as="span" className="kpi-sub">met een dynamisch contract en zonder maatregelen (vast contract: {fmt.eur(goal.vast - goal.now)}).</Rich>
+            <Rich as="span" className="kpi-sub">bij {KEUZE.leverancier}, zonder maatregelen en met de belasting en netbeheerkosten van 2027.</Rich>
           </div>
           <div className="stat-block">
             <span className="kpi-label">Wat je ertegenover zet</span>
@@ -163,10 +159,10 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
               </span>
             ) : (
               <span className="kpi-value good">
-                {fmt.eur(-remaining)} <small className="kpi-unit">minder dan nu</small>
+                {fmt.eur(-remaining)} <small className="kpi-unit">minder dan in 2026</small>
               </span>
             )}
-            <Rich as="span" className="kpi-sub">in 2027 {fmt.eurPerJaar(seq.end)}, nu {fmt.eurPerJaar(goal.now)}.</Rich>
+            <Rich as="span" className="kpi-sub">straks {fmt.eurPerJaar(seq.end)}; zonder maatregelen {fmt.eurPerJaar(goal.dyn)}, in 2026 {fmt.eurPerJaar(goal.before)}.</Rich>
           </div>
         </div>
       </section>
@@ -177,9 +173,9 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
         className="span-2"
       >
         <Waterfall steps={steps} />
-        <TermijnPlanner scenario={dyn2027.apply(seq.scenario)} fallback={dyn2027.apply(start)} data={data} termijnbedrag={termijnbedrag} />
+        <TermijnPlanner scenario={dyn2027.apply(seq.scenario)} fallback={dyn2027.apply(start)} data={data} />
         <Rich as="p" className="hint">
-          Bedragen zijn verwachte stroomkosten per jaar in 2027, zonder saldering, met Zonneplan dynamisch (jouw keuze; tarieven uit hun
+          Bedragen zijn verwachte stroomkosten over een heel jaar, zonder saldering, met je contract bij {KEUZE.leverancier} (tarieven uit het
           aanbod van december 2026). Pellets vallen erbuiten. Het effect van een maatregel hangt af van de andere: een thuisbatterij die al zonnestroom
           opvangt, laat het verschuiven van apparaten minder opleveren, en andersom.
         </Rich>
@@ -221,7 +217,7 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
 
       <Card
         title="Thuisbatterij: wanneer loont het?"
-        subtitle="Besparing per jaar met een dynamisch contract zonder saldering, en de terugverdientijd bij jouw aanschafprijs."
+        subtitle="Besparing per jaar met je dynamische contract, en de terugverdientijd bij jouw aanschafprijs."
         className="span-2"
         actions={
           <Segmented
@@ -330,7 +326,7 @@ export function GoalTab({ goal, start, planned, dyn2027, presets, data, termijnb
         </Rich>
       </Card>
 
-      <BoilerCard start={start} presets={presets} data={data} />
+      <BoilerCard start={start} contract={dyn2027} data={data} />
 
       <SubsidyCard
         battery={ppRows[2] ? { modules: 3, kwh: ppRows[2].kwh, price: 3 * ppPrice, saving: ppKey[2] } : null}
@@ -343,10 +339,10 @@ const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', '
 const FULL = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 
 /**
- * Welk maandbedrag past bij de gekozen maatregelen? Een te laag termijnbedrag geeft aan het eind van het jaar een grote nota,
+ * Welk maandbedrag past bij de gekozen maatregelen? Een te laag voorschot geeft aan het eind van het jaar een grote nota,
  * een iets hoger bedrag is veiliger. Het saldo is wat je betaald hebt min wat de stroom tot dan toe kostte.
  */
-function TermijnPlanner({ scenario, fallback, data, termijnbedrag }: { scenario: Scenario; fallback: Scenario; data: YearData; termijnbedrag: number }) {
+function TermijnPlanner({ scenario, fallback, data }: { scenario: Scenario; fallback: Scenario; data: YearData }) {
   const months = useMemo(() => monthlyCosts(scenario, run(scenario, data), data), [scenario, data]);
   // als de maatregelen niets opleveren: wat je dan per maand kwijt bent
   const worst = useMemo(() => {
@@ -367,6 +363,7 @@ function TermijnPlanner({ scenario, fallback, data, termijnbedrag }: { scenario:
   const end = balance[11];
   const values = { plus: balance.map((b) => Math.max(0, b)), min: balance.map((b) => Math.max(0, -b)) };
   const presets = [
+    { label: `Huidig: ${fmt.eur2(KEUZE.voorschotPerMaand)}`, v: KEUZE.voorschotPerMaand },
     { label: `Nooit achter: ${fmt.eur(up5(safe))} (aanbevolen)`, v: up5(safe) },
     { label: `Gemiddeld: ${fmt.eur(up5(fair))}`, v: up5(fair) },
     { label: `Als niets lukt: ${fmt.eur(up5(worst))}`, v: up5(worst) },
@@ -374,12 +371,12 @@ function TermijnPlanner({ scenario, fallback, data, termijnbedrag }: { scenario:
 
   return (
     <div className="termijn-planner">
-      <h3>Welk maandbedrag past hierbij?</h3>
+      <h3>Welk voorschot past hierbij?</h3>
       <Rich as="p" className="hint">
         {total < 0
-          ? `Met deze keuzes krijg je in 2027 naar verwachting ${fmt.eur(-total)} terug over het hele jaar.`
-          : `Met deze keuzes zijn je kosten in 2027 ${fmt.eur(total)}, ongeveer ${fmt.eur(fair)} per maand.`}{' '}
-        Nu betaal je {fmt.eur(termijnbedrag)} per maand. Kies "Nooit achter" om in geen enkele maand achter te lopen; "Als niets lukt" is het bedrag zonder maatregelen.
+          ? `Met deze keuzes krijg je naar verwachting ${fmt.eur(-total)} terug over het hele jaar.`
+          : `Met deze keuzes zijn je kosten ${fmt.eur(total)} per jaar, ongeveer ${fmt.eur(fair)} per maand.`}{' '}
+        Je voorschot bij {KEUZE.leverancier} is nu {fmt.eur2(KEUZE.voorschotPerMaand)} per maand. Kies "Nooit achter" om in geen enkele maand achter te lopen; "Als niets lukt" is het bedrag zonder maatregelen.
       </Rich>
       <div className="termijn-line">
         <span>Jouw maandbedrag:</span>

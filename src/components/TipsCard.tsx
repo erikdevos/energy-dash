@@ -4,22 +4,15 @@ import { api } from '../lib/api';
 import { usePoll, useNow } from '../lib/usePoll';
 import { type Appliance } from '../model/appliances';
 import { flexTips, sessionCost, winterProfile, zelfGebruikWaarde, FLEX } from '../model/tips';
-import type { YearData } from '../model/types';
+import type { Scenario, YearData } from '../model/types';
 import { Card } from './Card';
 import { fmt } from './charts/scale';
 import { Rich } from './Rich';
 
 interface Props {
   data: YearData;
-  /** je huidige vaste prijzen incl. belasting, voor het dal-voordeel */
-  vastNormaal: number;
-  vastDal: number;
-  /** werkdagen: dalvanaf (lokaal uur) */
-  dalVanafUur: number;
-  /** vaste delen van de dynamische prijs per kWh: opslag en energiebelasting (incl. BTW) */
-  vasteDeel: number;
-  /** kosten per teruggeleverde kWh bij een dynamisch contract */
-  terugleverOpslag: number;
+  /** je dynamische contract van nu */
+  contract: Scenario;
 }
 
 /** Besparing als percentage van wat je werkelijk per kWh betaalt (beursprijs + BTW + opslag + belasting). */
@@ -30,7 +23,9 @@ const localHour = (d: Date) => Number(d.toLocaleTimeString('nl-NL', { hour: '2-d
 const localDay = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
 
 /** Concrete tips om slim te plannen: gebaseerd op je apparatenlijst en de uurprijzen (historisch en vandaag/morgen). */
-export function TipsCard({ data, vastNormaal, vastDal, dalVanafUur, vasteDeel, terugleverOpslag }: Props) {
+export function TipsCard({ data, contract }: Props) {
+  // wat er per kWh bovenop de beursprijs komt: inkoopvergoeding en energiebelasting
+  const vasteDeel = contract.contract.opslag + contract.belasting.energiebelasting;
   const [list, setList] = useState<Appliance[] | null>(null);
   useEffect(() => {
     api.apparaten().then((r) => setList(r.apparaten)).catch(() => setList([]));
@@ -46,8 +41,7 @@ export function TipsCard({ data, vastNormaal, vastDal, dalVanafUur, vasteDeel, t
     return hours;
   }, [today, now]);
 
-  const zon = useMemo(() => zelfGebruikWaarde(data.epex, data.priceYear, vasteDeel, terugleverOpslag), [data, vasteDeel, terugleverOpslag]);
-  const dalVoordeel = vastNormaal - vastDal;
+  const zon = useMemo(() => zelfGebruikWaarde(data.epex, data.priceYear, contract), [data, contract]);
   const duurste = profile.indexOf(Math.max(...profile));
   const goedkoopste = profile.indexOf(Math.min(...profile));
 
@@ -83,7 +77,7 @@ export function TipsCard({ data, vastNormaal, vastDal, dalVanafUur, vasteDeel, t
       className="span-2"
     >
       <Rich as="p" className="hint tips-intro">
-        Met je huidige vaste contract levert dit nu niets op, behalve in de daluren. Vanaf een dynamisch contract per 2027 telt elk uur.
+        Met je dynamische contract heeft elk uur een eigen prijs. Vooral de vaatwasser, was en droger kun je verschuiven.
       </Rich>
 
       {entries.length > 0 && ahead.length > 0 && (
@@ -126,22 +120,10 @@ export function TipsCard({ data, vastNormaal, vastDal, dalVanafUur, vasteDeel, t
             </li>
           );
         })}
-        {dalVoordeel > 0.005 && (
-          <li className="tip">
-            <div className="tip-head">
-              <span className="tip-name">Daluren, nu al</span>
-              <span className="tip-badge">{pctCheaper(vastNormaal, vastDal, 0)}% goedkoper</span>
-            </div>
-            <p className="tip-big">Na {dalVanafUur}:00 en in het weekend</p>
-            <Rich as="p" className="tip-text">
-              Het daltarief is {fmt.perKwh(vastDal)} in plaats van {fmt.perKwh(vastNormaal)} per kWh. Dat werkt nu al, tot het einde van je contract.
-            </Rich>
-          </li>
-        )}
         {zon.perKwh > 0.005 && (
           <li className="tip">
             <div className="tip-head">
-              <span className="tip-name">Zonuren, vanaf 2027</span>
+              <span className="tip-name">Zonuren</span>
               <span className="tip-badge">{zon.afname - zon.perKwh < 0.02 ? 'terugleveren levert ~niets' : `${fmt.perKwh(zon.perKwh)} meer per kWh`}</span>
             </div>
             <p className="tip-big">Gebruik zelf wat je opwekt</p>
@@ -152,8 +134,8 @@ export function TipsCard({ data, vastNormaal, vastDal, dalVanafUur, vasteDeel, t
             <details className="tip-more">
               <summary>Hoe is dit berekend</summary>
               <Rich as="p">
-                Afname kost gemiddeld {fmt.perKwh(zon.afname)} per kWh (beursprijs {priceLabel(data.priceYear)} met BTW, plus opslag en energiebelasting); teruglevering levert de beursprijs min
-                {' '}{fmt.perKwh(terugleverOpslag)} op. Het voordeel geldt alleen als de panelen op dat moment genoeg leveren, dus vooral op zonnige dagen. Het percentage is het voordeel
+                Afname kost gemiddeld {fmt.perKwh(zon.afname)} per kWh (beursprijs {priceLabel(data.priceYear)} met BTW, plus opslag en energiebelasting); teruglevering levert de beursprijs zonder
+                btw op, met de vergoeding en bonus uit je contract. Het voordeel geldt alleen als de panelen op dat moment genoeg leveren, dus vooral op zonnige dagen. Het percentage is het voordeel
                 als deel van de afnameprijs.
               </Rich>
             </details>

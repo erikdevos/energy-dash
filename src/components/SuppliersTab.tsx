@@ -17,14 +17,11 @@ interface Props {
   nowRows: SupplierRow[];
   planRows: SupplierRow[];
   plansActive: boolean;
-  /** je huidige leverancier, om te markeren */
-  current: string;
   priceYear: number;
   year: YearData;
-  termijnbedrag: number;
 }
 
-/** zoveel staan er standaard in de lijst: de beste vaste en de beste dynamische contracten, plus jouw huidige en gekozen contract */
+/** zoveel staan er standaard in de lijst: de beste vaste en de beste dynamische contracten, plus je eigen contract */
 const TOP_VAST = 3;
 const TOP_DYN = 3;
 const STALE_DAYS = 30;
@@ -40,7 +37,7 @@ function parseNl(text: string): Date | null {
 /** vermenigvuldigers van de beursprijzen voor de gevoeligheid van je keuze */
 const SENS_FACTORS = [1, 1.5, 2, 3];
 
-export function SuppliersTab({ data, nowRows, planRows, plansActive, current, priceYear, year, termijnbedrag }: Props) {
+export function SuppliersTab({ data, nowRows, planRows, plansActive, priceYear, year }: Props) {
   const [household, setHousehold] = useState<'nu' | 'plannen'>(plansActive ? 'plannen' : 'nu');
   const [open, setOpen] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -67,7 +64,6 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
   }, [altYear, year]);
   const all = household === 'plannen' ? planRows : nowRows;
   const bestVast = all.find((r) => r.contract.type === 'vast');
-  const mine = all.find((r) => r.contract.leverancier === current && r.contract.type === 'vast');
   const chosen = all.find((r) => r.contract.leverancier === KEUZE.leverancier && r.contract.type === 'dynamisch');
   const max = Math.max(...all.map((r) => r.total), 1);
   const dyn = all.filter((r) => r.contract.type === 'dynamisch');
@@ -92,7 +88,7 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
   const altTotal = chosen && altData && hero === chosen ? run(chosen.scenario, altData).total : null;
 
   const column = (title: string, note: string, list: SupplierRow[], top: number) => {
-    const shown = list.map((r, rank) => ({ r, rank })).filter(({ r, rank }) => showAll || rank < top || r === chosen || r === mine);
+    const shown = list.map((r, rank) => ({ r, rank })).filter(({ r, rank }) => showAll || rank < top || r === chosen);
     return (
       <div className="lev-col">
         <div className="lev-col-head">
@@ -101,15 +97,14 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
         </div>
         {shown.map(({ r, rank }) => {
           const id = r.contract.id;
-          const isMine = r === mine;
           const isChosen = r === chosen;
           return (
-            <div key={id} className={`lev-item ${isChosen ? 'chosen' : isMine ? 'mine' : ''}`}>
+            <div key={id} className={`lev-item ${isChosen ? 'chosen' : ''}`}>
               <button type="button" className="lev-row" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
                 <span className="lev-rank">{rank + 1}</span>
                 <span className="lev-name">
                   <strong>{r.contract.leverancier}</strong>
-                  {(isChosen || isMine) && <em>{isChosen ? 'jouw keuze' : 'nu'}</em>}
+                  {isChosen && <em>jouw contract</em>}
                 </span>
                 <span className="lev-price">
                   <strong>{fmt.eurTerug(r.total)}</strong>
@@ -156,10 +151,10 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
   return (
     <>
       {hero && (
-        <section className="card lev-hero span-2" aria-label="Jouw keuze">
+        <section className="card lev-hero span-2" aria-label="Jouw contract">
           <div className="lev-hero-main">
             <span className="lev-eyebrow">
-              {chosen ? `Jouw keuze per ${new Date(KEUZE.ingang).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })}` : 'Goedkoopst voor jou in 2027'}
+              {chosen ? `Jouw contract sinds ${new Date(KEUZE.ingang).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })}` : 'Goedkoopst voor jou in 2027'}
             </span>
             <h2 className="lev-hero-name">{hero.contract.leverancier}</h2>
             <p className="lev-hero-price">
@@ -175,16 +170,14 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
               <p className="lev-verdict">
                 {hero.total < bestVast.total
                   ? `${fmt.eur(bestVast.total - hero.total)} goedkoper dan het beste vaste contract (${bestVast.contract.leverancier})`
-                  : `${fmt.eur(hero.total - bestVast.total)} duurder dan het beste vaste contract (${bestVast.contract.leverancier})`}
-                {mine && hero !== mine && mine.total > hero.total ? ` en ${fmt.eur(mine.total - hero.total)} goedkoper dan blijven bij ${current}` : ''}.
+                  : `${fmt.eur(hero.total - bestVast.total)} duurder dan het beste vaste contract (${bestVast.contract.leverancier})`}.
               </p>
             )}
           </div>
           <div className="lev-compare" aria-label="Vergelijking per jaar">
             {[
-              hero && { key: 'h', label: `${hero.contract.leverancier}${chosen ? ' (jouw keuze)' : ''}`, total: hero.total, type: hero.contract.type },
+              hero && { key: 'h', label: `${hero.contract.leverancier}${chosen ? ' (jouw contract)' : ''}`, total: hero.total, type: hero.contract.type },
               bestVast && hero !== bestVast && { key: 'v', label: `${bestVast.contract.leverancier} (beste vaste)`, total: bestVast.total, type: 'vast' as const },
-              mine && mine !== bestVast && mine !== hero && { key: 'm', label: `${current} (blijven)`, total: mine.total, type: 'vast' as const },
             ]
               .filter((x): x is { key: string; label: string; total: number; type: 'vast' | 'dynamisch' } => Boolean(x))
               .map((x) => (
@@ -245,7 +238,7 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
         <details className="lev-notes">
           <summary>Aannames en bronnen</summary>
           <Rich as="p" className="hint">
-            Het kale stroomtarief van vaste contracten blijft in 2027 gelijk aan het aanbod van nu; energiebelasting 2027 volgens het Belastingplan (voorstel).
+            De prijzen zijn die van {data.bijgewerkt}; voor vaste contracten nemen we aan dat het kale stroomtarief sindsdien gelijk bleef. Energiebelasting en netbeheerkosten zijn die van 2027.
             Dynamisch rekent met de beursprijzen van {priceLabel(priceYear)}, dus een schatting en geen voorspelling. Vaste leveringskosten die een leverancier
             niet publiceert, staan op {fmt.eur2(data.vasteKostenAanname)} per maand (aanname). Welkomstkortingen tellen niet mee. Bijgewerkt: {data.bijgewerkt}.
           </Rich>
@@ -263,7 +256,7 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
         </details>
         {stale && (
           <p className="lev-stale">
-            <span className="pill pill-warn">Prijzen van {data.bijgewerkt}</span> {ageDays} dagen oud. Controleer ze voor je tekent.
+            <span className="pill pill-warn">Prijzen van {data.bijgewerkt}</span> {ageDays} dagen oud. Gebruik de lijst als richting en haal nieuwe prijzen op voor je weer overstapt.
           </p>
         )}
       </Card>
@@ -272,7 +265,7 @@ export function SuppliersTab({ data, nowRows, planRows, plansActive, current, pr
         <OfferCard key={o.id} offer={o} rows={all} year={year} />
       ))}
 
-      <MonthlyBill rows={all} year={year} current={current} termijnbedrag={termijnbedrag} />
+      <MonthlyBill rows={all} year={year} />
     </>
   );
 }

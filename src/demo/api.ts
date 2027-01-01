@@ -14,6 +14,7 @@ import type {
   MaandData,
   MeterCheckData,
   MeterDagen,
+  MeterstandData,
   PriceYear,
   SolarData,
   SolarDaysData,
@@ -76,10 +77,36 @@ const TARIEVEN = {
 } as const;
 const BTW = 1.21;
 
+function yearTotals(year: number) {
+  return months()
+    .filter((x) => x.y === year)
+    .reduce((a, x) => ({ imp: a.imp + x.imp, impD: a.impD + x.impD, exp: a.exp + x.exp, expD: a.expD + x.expD }), { imp: 0, impD: 0, exp: 0, expD: 0 });
+}
+
+/** Verzonnen eindstand op de nota van 2025; de stand op 1 januari 2027 telt daar het jaar 2026 bij op. */
+const EINDSTAND_2025 = { leveringNormaal: 11200, leveringDal: 10900, terugleveringNormaal: 9800, terugleveringDal: 4700 };
+
+function meterstand(t: string): MeterstandData {
+  if (local(Date.parse(t)).y !== 2027 || Date.parse(t) !== dayStart(Date.UTC(2027, 0, 1, 12))) return { stand: null };
+  const x = yearTotals(2026);
+  const e = EINDSTAND_2025;
+  return {
+    stand: {
+      t,
+      meter: {
+        importT1: r3(e.leveringDal + x.impD),
+        importT2: r3(e.leveringNormaal + x.imp - x.impD),
+        exportT1: r3(e.terugleveringDal + x.expD),
+        exportT2: r3(e.terugleveringNormaal + x.exp - x.expD),
+      },
+      geschat: false,
+    },
+  };
+}
+
 function nota(year: 2024 | 2025): Jaarnota {
   const t = TARIEVEN[year];
-  const m = months().filter((x) => x.y === year);
-  const tot = m.reduce((a, x) => ({ imp: a.imp + x.imp, impD: a.impD + x.impD, exp: a.exp + x.exp, expD: a.expD + x.expD }), { imp: 0, impD: 0, exp: 0, expD: 0 });
+  const tot = yearTotals(year);
   const dagen = year % 4 === 0 ? 366 : 365;
   const netto = tot.imp - tot.exp; // positief: meer afgenomen dan teruggeleverd
   const stroom = netto > 0 ? netto * t.norm * BTW : netto * t.terug;
@@ -102,6 +129,7 @@ function nota(year: 2024 | 2025): Jaarnota {
     levering: { normaal: Math.round(tot.imp - tot.impD), dal: Math.round(tot.impD) },
     teruglevering: { normaal: Math.round(tot.exp - tot.expD), dal: Math.round(tot.expD) },
     nettoTeruglevering: Math.round(-netto),
+    ...(year === 2025 ? { meterstandenEind: EINDSTAND_2025 } : {}),
     tarieven: {
       leveringNormaalExcl: t.norm,
       leveringDalExcl: t.norm,
@@ -560,6 +588,7 @@ export const demoApi: Api = {
   solarDays: () => tick(solarDays()),
   solarQuarters: () => tick(solarQuarters()),
   solarConnect: () => Promise.resolve(),
+  meterstand: (t) => tick(meterstand(t)),
   history: (days, res) => tick(history(days, res)),
   jaarnotas: () => tick(jaarnotas()),
   maanden: () => tick(maanden()),

@@ -13,14 +13,12 @@ const data = { priceYear: 2025, epex: prices.prices, weatherYear: 2023, pvPerKwp
 const start = startFromNotas(set, calibrationTargets(set).find((t) => t.id === '2025-2026')!, data);
 const presets = makePresets(start);
 const dyn = presets.find((p) => p.id === 'dyn2027')!;
-const vast = presets.find((p) => p.id === 'vast2027')!;
 const base = { ...start, verbruik: { ...start.verbruik, isolatieBesparing: 0.45, flexNaarZon: 0.7, aircoScop: 4.5, aircoVermogenKw: 4 } };
 for (const share of [0, 0.5, 0.6, 0.75, 0.9]) {
   const s = { ...base, verbruik: { ...base.verbruik, aircoAandeel: share } };
   const d = run(dyn.apply(s), data);
-  const v = run(vast.apply(s), data);
   const heat = d.components.verwarming.reduce((a, b) => a + b, 0);
-  console.log(`airco ${Math.round(share * 100)}%: elektrische verwarming ${Math.round(heat)} kWh | 2027 dynamisch €${Math.round(d.total)} | vast €${Math.round(v.total)}`);
+  console.log(`airco ${Math.round(share * 100)}%: elektrische verwarming ${Math.round(heat)} kWh | 2027 dynamisch €${Math.round(d.total)}`);
 }
 
 console.log('\nZonder pelletkachel (airco neemt de dagwarmte over):');

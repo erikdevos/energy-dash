@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { priceLabel } from '../model/defaults';
+import { KEUZE, priceLabel } from '../model/defaults';
 import { monthlyCosts } from '../model/costs';
 import type { SupplierRow } from '../model/suppliers';
 import type { YearData } from '../model/types';
@@ -13,37 +13,34 @@ import { Rich } from './Rich';
 const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const FULL = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 
-type Pick = 'dyn' | 'vast' | 'mijn';
+type Pick = 'mijn' | 'dyn' | 'vast';
 
 interface Props {
   rows: SupplierRow[];
   year: YearData;
-  current: string;
-  /** huidig termijnbedrag, als beginwaarde */
-  termijnbedrag: number;
 }
 
 /**
  * Wat betekent een contract per maand? Maandkosten volgen de seizoenen: veel in de winter, in de zomer ga je terug
- * in de min. Het termijnbedrag bepaalt hoe vaak je bijbetaalt of terugkrijgt.
+ * in de min. Het voorschot bepaalt hoe vaak je bijbetaalt of terugkrijgt.
  */
-export function MonthlyBill({ rows, year, current, termijnbedrag }: Props) {
-  const [pick, setPick] = useState<Pick>('dyn');
+export function MonthlyBill({ rows, year }: Props) {
+  const [pick, setPick] = useState<Pick>('mijn');
   const [termijn, setTermijn] = useState<number | null>(null);
 
   const options = useMemo(() => {
     const dyn = rows.find((r) => r.contract.type === 'dynamisch');
     const vast = rows.find((r) => r.contract.type === 'vast');
-    const mijn = rows.find((r) => r.contract.leverancier === current && r.contract.type === 'vast');
+    const mijn = rows.find((r) => r.contract.leverancier === KEUZE.leverancier && r.contract.type === 'dynamisch');
     return { dyn, vast, mijn };
-  }, [rows, current]);
+  }, [rows]);
   const row = (pick === 'dyn' ? options.dyn : pick === 'vast' ? options.vast : options.mijn) ?? options.dyn ?? options.vast;
   const months = useMemo(() => (row ? monthlyCosts(row.scenario, row.outcome, year) : null), [row, year]);
   if (!row || !months) return null;
 
   const total = months.reduce((a, b) => a + b, 0);
-  const evenly = Math.round(total / 12 / 5) * 5; // eerlijk gemiddelde, op 5 euro afgerond
-  const t = termijn ?? (Number.isFinite(evenly) ? Math.max(0, evenly) : termijnbedrag);
+  // bij je eigen contract begint het met je voorschot, anders met een eerlijk gemiddelde, op 5 euro afgerond
+  const t = termijn ?? (row === options.mijn ? KEUZE.voorschotPerMaand : Math.max(0, Math.round(total / 12 / 5) * 5));
   // reserve: wat je betaald hebt min wat het kost, per maand opgeteld
   const reserve = months.map((_, i) => t * (i + 1) - months.slice(0, i + 1).reduce((a, b) => a + b, 0));
   const lowest = Math.min(...reserve);
@@ -68,9 +65,9 @@ export function MonthlyBill({ rows, year, current, termijnbedrag }: Props) {
         <Segmented
           value={pick}
           options={[
-            ...(options.dyn ? [{ value: 'dyn' as const, label: 'Beste dynamisch' }] : []),
+            ...(options.mijn ? [{ value: 'mijn' as const, label: `${KEUZE.leverancier} (jouw contract)` }] : []),
+            ...(options.dyn && options.dyn !== options.mijn ? [{ value: 'dyn' as const, label: 'Beste dynamisch' }] : []),
             ...(options.vast ? [{ value: 'vast' as const, label: 'Beste vast' }] : []),
-            ...(options.mijn ? [{ value: 'mijn' as const, label: current }] : []),
           ]}
           onChange={setPick}
         />
@@ -83,9 +80,9 @@ export function MonthlyBill({ rows, year, current, termijnbedrag }: Props) {
           <Rich as="span" className="kpi-sub">in {FULL[peakMonth]}. Winter (nov t/m mrt) samen {fmt.eur(winter)}.</Rich>
         </div>
         <div className="kpi">
-          <span className="kpi-label">Gemiddeld termijnbedrag</span>
+          <span className="kpi-label">Gemiddeld per maand</span>
           <span className="kpi-value">{fmt.eur(Math.max(0, total / 12))}</span>
-          <Rich as="span" className="kpi-sub">per maand, een twaalfde van {fmt.eur(total)} per jaar.</Rich>
+          <Rich as="span" className="kpi-sub">een twaalfde van {fmt.eur(total)} per jaar.</Rich>
         </div>
         <div className="kpi">
           <span className="kpi-label">Nooit achter (aanbevolen)</span>
@@ -95,7 +92,7 @@ export function MonthlyBill({ rows, year, current, termijnbedrag }: Props) {
       </div>
 
       <div className="termijn-line">
-        <span>Jouw termijnbedrag per maand:</span>
+        <span>Voorschot per maand:</span>
         <TermijnInput value={t} onChange={setTermijn} />
         <Rich as="span" className="hint">
           {lowest < 0
@@ -105,7 +102,7 @@ export function MonthlyBill({ rows, year, current, termijnbedrag }: Props) {
       </div>
 
       <StackedColumns
-        ariaLabel={`Kosten per maand in 2027 voor ${label(row)}, met je termijnbedrag als streep`}
+        ariaLabel={`Kosten per maand in 2027 voor ${label(row)}, met het voorschot als streep`}
         categories={MONTHS}
         categoryTitles={FULL}
         up={[{ key: 'kosten', label: 'Kosten', color: 'var(--series-1)' }]}
@@ -113,10 +110,10 @@ export function MonthlyBill({ rows, year, current, termijnbedrag }: Props) {
         values={values}
         height={240}
         format={(v) => fmt.eur(v)}
-        markers={{ label: 'Jouw termijnbedrag', up: months.map(() => t) }}
+        markers={{ label: 'Voorschot', up: months.map(() => t) }}
         extraRows={(i) => [
           { label: 'Kosten deze maand', value: fmt.eur(months[i]), strong: true },
-          { label: 'Saldo na termijn', value: fmt.eur(reserve[i]) },
+          { label: 'Saldo na voorschot', value: fmt.eur(reserve[i]) },
         ]}
       />
       <Rich as="p" className="hint">

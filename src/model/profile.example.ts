@@ -12,6 +12,7 @@ export const LOCAL: Profile = {
     voorschotPerMaand: 58.58,
     jaarkostenAanbod: 703,
   },
+  netbeheerder: 'Liander',
   kozijnenUitgevoerd: 0,
   airco: { aandeel: 0.55, scop: 4.0, vermogenKw: 4.0 },
   batterij: {

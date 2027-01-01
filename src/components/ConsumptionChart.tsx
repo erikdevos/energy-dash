@@ -195,8 +195,8 @@ export function ConsumptionChart({ outcome, pricePerKwh, pelletPrijsPerKg }: Pro
       <Rich as="p" className="hint">
         {pelletKwh > 0.5 &&
           `Pelletkachel (geen stroom): ${fmt.kwh(pelletKwh)} warmte in deze periode, ca. ${fmt.int(pelletKg)} kg pellets, ${fmt.eur(pelletKg * pelletPrijsPerKg)}. `}
-        Euro's zijn een indicatie tegen je stroomprijs incl. energiebelasting ({fmt.perKwh(pricePerKwh)} per kWh). Met
-        saldering wordt een deel weggestreept tegen je zomerse teruglevering, vanaf 2027 niet meer. Hoe groot de verwarming
+        Euro's zijn een indicatie tegen wat je gemiddeld per kWh van het net betaalt, incl. energiebelasting ({fmt.perKwh(pricePerKwh)}).
+        In dure winteruren is dat meer, en wat je zelf opwekt kost je niets. Hoe groot de verwarming
         precies is, hangt af van het weer in het model: met andere weerjaren ligt hij tussen ~1.700 en ~2.600 kWh per jaar.
       </Rich>
     </Card>

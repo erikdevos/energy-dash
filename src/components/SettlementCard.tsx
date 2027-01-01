@@ -7,8 +7,8 @@ const datum = (iso: string) => new Date(iso).toLocaleDateString('nl-NL', { day: 
 const imp = (f: { impN: number; impD: number }) => f.impN + f.impD;
 const exp = (f: { expN: number; expD: number }) => f.expN + f.expD;
 
-/** Verwachte eindnota van het lopende contract, met saldering tot de einddatum. */
-export function SettlementCard({ s, termijnbedrag }: { s: Settlement; termijnbedrag: number }) {
+/** Verwachte eindafrekening van het afgelopen contract, met saldering tot de einddatum. */
+export function SettlementCard({ s, leverancier }: { s: Settlement; leverancier: string }) {
   const laatsteDag = new Date(new Date(s.tot).getTime() - 86_400_000).toISOString();
   const netto = exp(s.totaal) - imp(s.totaal);
   const rows: Array<[string, number]> = [
@@ -20,56 +20,54 @@ export function SettlementCard({ s, termijnbedrag }: { s: Settlement; termijnbed
     ['Netbeheerkosten', s.netbeheer],
     ['Vermindering energiebelasting', -s.vermindering],
   ];
-  const rest = s.maanden - s.maandenGefactureerd;
-  // Termijnbedrag voor de resterende maanden waarbij de eindnota op nul uitkomt.
-  const quitte = rest > 0 ? Math.max(0, (s.kosten - s.termijnenGefactureerd) / rest) : null;
+  const m = s.eindstand?.meter;
+  const ca = s.eindstand?.geschat ? 'ca. ' : '';
+  const stand = (v: number) => `${ca}${fmt.int(v)}`;
+  const nogNietGezien = s.maanden - s.maandenGefactureerd;
   return (
     <Card
       className="span-2"
-      title="Afrekening huidig contract"
-      subtitle={`${datum(s.van)} t/m ${datum(laatsteDag)} · ${s.gemeten ? 'gemeten tot nu + verwachting model' : 'verwachting model'}`}
+      title={`Eindafrekening ${leverancier}`}
+      subtitle={`${datum(s.van)} t/m ${datum(laatsteDag)} · ${m ? 'op basis van je meterstanden' : 'verwachting van het model, want de meterstand op de einddatum ontbreekt'}`}
     >
       <p className={`settle-result big ${s.saldo <= 0 ? 'good' : 'bad'}`}>
         {s.saldo <= 0 ? `Je krijgt ongeveer ${fmt.eur(-s.saldo)} terug` : `Je betaalt ongeveer ${fmt.eur(s.saldo)} bij`}
       </p>
       <p className="settle-sub">
-        Netto lever je in deze periode ~{fmt.int(Math.max(0, exp(s.totaal) - imp(s.totaal)))} kWh meer terug dan je afneemt. Je
-        betaalt {fmt.eur2(termijnbedrag)} per maand{quitte !== null && quitte < termijnbedrag ? '; dat mag de laatste maanden ook € 0 zijn' : ''}.
+        {netto >= 0
+          ? `Je leverde in deze periode ${fmt.int(netto)} kWh meer terug dan je afnam, en dat telt nog mee met saldering.`
+          : `Je nam in deze periode ${fmt.int(-netto)} kWh meer af dan je terugleverde.`}
       </p>
-      <details className="details">
-        <summary>Hoe komt dit bedrag tot stand?</summary>
-      <div className="table-wrap">
+      {m && (
+        <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>kWh</th>
-                {s.gemeten && <th>Gemeten</th>}
-                <th>{s.gemeten ? 'Verwacht rest' : 'Verwacht'}</th>
-                <th>Totaal</th>
+                <th>Meterstand op {datum(s.tot)}</th>
+                <th>Normaal</th>
+                <th>Dal</th>
+                <th>Sinds de vorige nota</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td>Afname</td>
-                {s.gemeten && <td>{fmt.int(imp(s.gemeten))}</td>}
-                <td>{fmt.int(imp(s.verwacht))}</td>
-                <td>{fmt.int(imp(s.totaal))}</td>
+                <td>{stand(m.importT2)}</td>
+                <td>{stand(m.importT1)}</td>
+                <td>{fmt.kwh(imp(s.totaal))}</td>
               </tr>
               <tr>
                 <td>Teruglevering</td>
-                {s.gemeten && <td>{fmt.int(exp(s.gemeten))}</td>}
-                <td>{fmt.int(exp(s.verwacht))}</td>
-                <td>{fmt.int(exp(s.totaal))}</td>
-              </tr>
-              <tr>
-                <td>{netto >= 0 ? 'Netto teruglevering' : 'Netto afname'}</td>
-                {s.gemeten && <td />}
-                <td />
-                <td>{fmt.int(Math.abs(netto))}</td>
+                <td>{stand(m.exportT2)}</td>
+                <td>{stand(m.exportT1)}</td>
+                <td>{fmt.kwh(exp(s.totaal))}</td>
               </tr>
             </tbody>
           </table>
         </div>
+      )}
+      <details className="details">
+        <summary>Hoe komt dit bedrag tot stand?</summary>
         <div className="breakdown settle-lines">
           {rows
             .filter(([, v]) => Math.abs(v) >= 0.5)
@@ -81,21 +79,22 @@ export function SettlementCard({ s, termijnbedrag }: { s: Settlement; termijnbed
             ))}
           <div className="settle-line total">
             <span>Kosten periode</span>
-            <span>{fmt.eur2(s.kosten)}</span>
+            <span>{fmt.eur2Terug(s.kosten)}</span>
           </div>
           <div className="settle-line">
-            <span>Termijnen (gefactureerd + nog te gaan)</span>
+            <span>Betaalde termijnen ({s.maanden} maanden)</span>
             <span>{fmt.eur2Terug(-s.termijnen)}</span>
           </div>
           <div className="settle-line total">
-            <span>Verwachte eindnota</span>
+            <span>Verwachte eindafrekening</span>
             <span>{fmt.eur2Terug(s.saldo)}</span>
           </div>
         </div>
       </details>
       <Rich as="p" className="hint">
-        Je vaste contract loopt af op {datum(s.tot)}, op dezelfde dag dat de saldering stopt. Daarna kies je een nieuw
-        contract: zie Leveranciers.
+        {s.eindstand?.geschat ? 'Rond middernacht is geen stand afgelezen; hij is teruggerekend uit de eerstvolgende meting en de uurcijfers van de tweede meter. ' : ''}
+        {nogNietGezien > 0 ? `Van ${nogNietGezien} ${nogNietGezien === 1 ? 'maand' : 'maanden'} is geen termijnnota ingelezen; daar telt je termijnbedrag. ` : ''}
+        Gerekend met de tarieven van je laatste jaarnota. Vergelijk de standen met die op de eindnota; zodra die nota is ingelezen, verdwijnt deze kaart.
       </Rich>
     </Card>
   );

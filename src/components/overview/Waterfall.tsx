@@ -21,7 +21,7 @@ export function Waterfall({ steps }: { steps: Step[] }) {
   const pos = (v: number) => ((v - lo) / span) * 100;
 
   return (
-    <div className="waterfall" role="table" aria-label="Van je kosten nu naar 2027, stap voor stap">
+    <div className="waterfall" role="table" aria-label="Van je kosten in 2026 naar straks, stap voor stap">
       {rows.map((r, i) => {
         const left = pos(Math.min(r.from, r.to));
         const width = Math.max(0.6, Math.abs(pos(r.to) - pos(r.from)));

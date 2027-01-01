@@ -1,10 +1,11 @@
 import { isDemo } from '../lib/mode';
 import { DEMO } from './profile.demo';
 import { LOCAL } from './profile.local';
+import type { Netbeheerder } from './defaults';
 
 /** Wat bij één huishouden hoort en dus niet in de gedeelde code thuishoort. */
 export interface Profile {
-  /** het contract dat is gekozen per `ingang`; het dashboard rekent de periode daarna hiermee */
+  /** je contract sinds `ingang`; de periode ervoor rekent met het contract van de laatste jaarnota */
   keuze: {
     leverancier: string;
     naam: string;
@@ -14,6 +15,8 @@ export interface Profile {
     /** jaarkosten volgens het aanbod */
     jaarkostenAanbod: number;
   };
+  /** je netbeheerder, voor de netbeheerkosten vanaf 2027; leeg = het bedrag van je laatste jaarnota */
+  netbeheerder?: Netbeheerder;
   /** besparing op de warmtevraag door nieuwe kozijnen (0-1), zit al in het startpunt */
   kozijnenUitgevoerd: number;
   /** de gekozen airco: welk deel van de warmte hij overneemt, met welk seizoensrendement en vermogen */

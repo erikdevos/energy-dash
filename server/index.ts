@@ -123,6 +123,12 @@ const server = createServer(async (req, res) => {
         return json(res, 200, await getMeterDays());
       case '/api/live':
         return json(res, 200, await chargee.live());
+      case '/api/meterstand': {
+        // meterstanden op een tijdstip in het verleden, t als ISO-datum of -tijd
+        const t = Date.parse(q.get('t') ?? '');
+        if (!Number.isFinite(t) || t > Date.now()) return json(res, 400, { error: 'geef een tijdstip in het verleden op als t' });
+        return json(res, 200, { stand: await chargee.meterAt(t) });
+      }
       case '/api/history': {
         // res in minuten: 15 (kwartier), 60 (uur) of 1440 (dag)
         const resMin = [15, 60, 1440].includes(Number(q.get('res'))) ? Number(q.get('res')) : 60;

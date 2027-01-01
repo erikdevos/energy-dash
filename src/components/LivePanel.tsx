@@ -67,37 +67,12 @@ const COST_SERIES = {
   exp: { ...FLOW_SERIES.exp, label: 'Teruglevering' },
 };
 
-/** Dal: werkdagen vanaf `vanaf` uur tot 07:00 en het hele weekend (zelfde regel als het model, simulate.ts). */
-function isDalAt(d: Date, vanaf: number): boolean {
-  const local = new Date(d.toLocaleString('en-US', { timeZone: 'Europe/Amsterdam' }));
-  const dow = local.getDay();
-  return dow === 0 || dow === 6 || local.getHours() >= vanaf || local.getHours() < 7;
-}
-
-/** Het huidige tarief en wanneer het wisselt, voor het vaste contract (tot 1 januari 2027). */
-function tariffNow(now: Date, vanaf: number): { dal: boolean; until: string } | null {
-  if (now.getTime() >= Date.UTC(2027, 0, 1)) return null;
-  const dal = isDalAt(now, vanaf);
-  const top = new Date(Math.ceil(now.getTime() / 3_600_000) * 3_600_000);
-  for (let h = 0; h < 96; h++) {
-    const t = new Date(top.getTime() + h * 3_600_000);
-    if (isDalAt(t, vanaf) !== dal) {
-      const sameDay = t.toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' }) === now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
-      const time = t.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
-      return { dal, until: sameDay ? time : `${t.toLocaleDateString('nl-NL', { weekday: 'long', timeZone: 'Europe/Amsterdam' })} ${time}` };
-    }
-  }
-  return { dal, until: '' };
-}
-
 interface Props {
   live: { data: LiveReading | null; error: string | null };
-  /** werkdagen: vanaf dit (lokale) uur geldt het daltarief */
-  dalVanafUur: number;
   contracts: UsageContracts;
 }
 
-export function LivePanel({ live, dalVanafUur, contracts }: Props) {
+export function LivePanel({ live, contracts }: Props) {
   const [range, setRange] = useState<Range>('48u');
   const now = useNow(60_000);
   const [unit, setUnit] = useState<'kwh' | 'eur'>('kwh');
@@ -148,7 +123,6 @@ export function LivePanel({ live, dalVanafUur, contracts }: Props) {
       });
 
   const mode = r?.mode ?? hist.data?.mode;
-  const tariff = r && mode === 'live' ? tariffNow(new Date(r.ts), dalVanafUur) : null;
   const sinceToday = r?.today.since ? new Date(r.today.since) : null;
   const todayLabel =
     sinceToday && sinceToday.getHours() * 60 + sinceToday.getMinutes() > 30
@@ -179,15 +153,6 @@ export function LivePanel({ live, dalVanafUur, contracts }: Props) {
           ) : null}{' '}
           {r?.device ?? 'Chargee Sparky'}
           {r && ` · ${new Date(r.ts).toLocaleTimeString('nl-NL')}`}
-          {tariff && (
-            <>
-              {' '}
-              <span className={`pill ${tariff.dal ? 'pill-live' : ''}`}>
-                {tariff.dal ? 'Daltarief' : 'Normaal tarief'}
-                {tariff.until && ` tot ${tariff.until}`}
-              </span>
-            </>
-          )}
         </>
       }
     >
@@ -274,9 +239,7 @@ export function LivePanel({ live, dalVanafUur, contracts }: Props) {
                 ...(b.imp > 0.005 ? [{ label: 'prijs per kWh', value: fmt.perKwh(b.cost.imp / b.imp), strong: false }] : []),
               ];
             }
-            const rows = [{ label: 'waarvan afname in dal', value: `${fmt.one(b.impD)} kWh`, strong: false }];
-            if (b.pImpMax) rows.push({ label: 'piek afname', value: `${fmt.one(b.pImpMax / 1000)} kW`, strong: false });
-            return rows;
+            return b.pImpMax ? [{ label: 'piek afname', value: `${fmt.one(b.pImpMax / 1000)} kW`, strong: false }] : [];
           }}
         />
       ) : (
@@ -285,8 +248,8 @@ export function LivePanel({ live, dalVanafUur, contracts }: Props) {
       {eur && (
         <Rich as="p" className="hint">
           {`Samen ${fmt.eur2(eur.imp)} voor ${fmt.kwh(eur.kwh)} afname${eur.kwh > 0 ? `, gemiddeld ${fmt.perKwh(eur.imp / eur.kwh)} per kWh` : ''}. Teruglevering: ${fmt.eur2(eur.exp)}. Vaste kosten tellen niet mee. `}
-          {buckets.some((b) => !dynamic(b.t)) && 'Je vaste contract rekent met je eigen tarief; terugleveren telt door de saldering even zwaar, min de terugleverkosten. '}
-          {buckets.some((b) => dynamic(b.t)) && 'Je dynamische contract rekent met de beursprijs per uur, plus opslag en belasting. '}
+          {buckets.some((b) => !dynamic(b.t)) && 'Tot de overstap telt je oude vaste contract: je eigen tarief, en door de saldering is terugleveren even veel waard, min de terugleverkosten. '}
+          {buckets.some((b) => dynamic(b.t)) && 'Je dynamische contract rekent met de beursprijs per uur, plus inkoopvergoeding en belasting. '}
           {eur.missing > 0 && `Van ${eur.missing} ${daily ? 'dagen' : 'balken'} is de prijs nog niet bekend.`}
         </Rich>
       )}

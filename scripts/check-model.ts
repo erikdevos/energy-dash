@@ -30,7 +30,7 @@ for (const bat of [false, true]) {
 console.log('\nBatterijstrategie bij 2027 dynamisch:');
 for (const strat of ['eigenVerbruik', 'dynamisch'] as const) {
   for (const curtail of [true, false]) {
-    const s = PRESETS[3].apply(clone(BASE_SCENARIO));
+    const s = PRESETS.find((p) => p.id === 'dyn2027')!.apply(clone(BASE_SCENARIO));
     s.batterij.aan = true;
     s.batterij.strategie = strat;
     s.contract.afschakelenBijNegatief = curtail;

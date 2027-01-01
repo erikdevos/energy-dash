@@ -1,11 +1,11 @@
 import { run } from './costs';
-import type { ContractPreset } from './defaults';
+import { KEUZE, type ContractPreset } from './defaults';
 import { FLEX_OVERDAG, metAirco, metBatterij } from './keuzes';
 import type { Outcome, Scenario, YearData } from './types';
 
 /*
- * Het verhaal achter het overzicht: van je kosten nu, via het einde van de saldering, naar 2027,
- * en wat elk van je plannen daarvan terugwint.
+ * Het verhaal achter het overzicht: van je kosten in 2026 met saldering, via het nieuwe contract zonder saldering, naar een
+ * jaar met je plannen, en wat elk plan daarvan terugwint.
  */
 
 /** De kozijnen zijn al geplaatst en zitten in het startpunt (KOZIJNEN_UITGEVOERD), dus geen plan meer. */
@@ -54,31 +54,32 @@ export interface Step {
 export const PLAN_ORDER: PlanId[] = ['airco', 'overdag', 'batterij'];
 
 /**
- * Van "nu" naar 2027 met het gekozen contract: einde saldering, daarna je plannen één voor één
+ * Van 2026 (vast contract met saldering) naar je contract van nu, en daarna je plannen één voor één
  * (de airco werkt met de warmtevraag na de kozijnen, die al in het startpunt zitten).
  */
-export function roadTo2027(s: Scenario, start: Scenario, nu: ContractPreset, contract: ContractPreset, data: YearData) {
-  // je huishouden van nu, met je aannames over tarieven en belasting
-  const statusQuo: Scenario = { ...start, contract: s.contract, belasting: s.belasting };
-  const cost = (sc: Scenario, p: ContractPreset) => run(p.apply(sc), data).total;
+export function roadTo2027(s: Scenario, start: Scenario, in2026: ContractPreset, data: YearData) {
+  // je huishouden van nu, met de tarieven en belasting uit je scenario
+  const statusQuo: Scenario = { ...start, regime: s.regime, contract: s.contract, belasting: s.belasting };
+  const cost = (sc: Scenario) => run(sc, data).total;
   const steps: Step[] = [];
-  const now = cost(statusQuo, nu);
-  steps.push({ label: 'Nu', detail: 'huidig contract, met saldering', value: now, kind: 'total' });
+  const before = cost(in2026.apply(start));
+  steps.push({ label: '2026', detail: 'vast contract, met saldering', value: before, kind: 'total' });
   let cur = statusQuo;
-  let prev = cost(cur, contract);
-  steps.push({ label: 'Einde saldering', detail: `${contract.label.replace(/^2027 · /, '')}`, value: prev - now, kind: 'delta' });
+  const now = cost(cur);
+  let prev = now;
+  steps.push({ label: 'Einde saldering', detail: `${KEUZE.leverancier} ${KEUZE.naam}, tarieven 2027`, value: now - before, kind: 'delta' });
   for (const id of PLAN_ORDER) {
     if (!planOn(s, start, id)) continue;
     cur = copyPlan(cur, s, id);
-    const c = cost(cur, contract);
+    const c = cost(cur);
     steps.push({ label: PLAN_LABELS[id], value: c - prev, kind: 'delta' });
     prev = c;
   }
   // Overige keuzes uit Scenario's (boiler, thermostaat, auto, pelletkachel, ...)
-  const all = cost(s, contract);
+  const all = cost(s);
   if (Math.abs(all - prev) >= 1) steps.push({ label: 'Overige keuzes', detail: 'uit Scenario\'s', value: all - prev, kind: 'delta' });
-  steps.push({ label: '2027', detail: 'met deze keuzes', value: all, kind: 'total' });
-  return { steps, now, end: all, statusQuo2027: cost(statusQuo, contract) };
+  steps.push({ label: 'Straks', detail: 'een jaar met deze keuzes', value: all, kind: 'total' });
+  return { steps, before, now, end: all };
 }
 
 /** Kosten per jaar van een huishouden onder elke contractvorm. */

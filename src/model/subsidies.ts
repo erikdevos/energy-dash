@@ -1,7 +1,7 @@
 /*
  * ISDE-subsidie voor glas (Investeringssubsidie duurzame energie en energiebesparing, RVO).
- * Bron: rvo.nl, pagina's over isolatiemaatregelen en "ISDE: wat wijzigt er vanaf 2027", gelezen op 7 november 2026.
- * De bedragen voor 2027 zijn voorgenomen en nog niet definitief. Controleer ze bij RVO voordat je erop rekent.
+ * Bron: rvo.nl, pagina's over isolatiemaatregelen en "ISDE: wat wijzigt er vanaf 2027", gelezen op 1 januari 2027.
+ * RVO verwijst voor de bedragen van 2027 naar de Staatscourant van 27 november 2026. Controleer ze voordat je erop rekent.
  */
 export const ISDE_GLAS = {
   /** HR++-glas, triple of vacuümglas zonder nieuwe kozijnen, in euro per m2 */

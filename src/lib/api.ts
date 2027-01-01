@@ -51,6 +51,7 @@ const realApi = {
     const res = await fetch('/api/solar/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, site_id: siteId }) });
     if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `koppelen mislukt (${res.status})`);
   },
+  meterstand: (t: string) => get<MeterstandData>(`/api/meterstand?t=${encodeURIComponent(t)}`),
   history: (days: number, res: number) => get<HistoryResponse>(`/api/history?days=${days}&res=${res}`),
   jaarnotas: () => get<JaarnotaSet>('/api/jaarnotas'),
   maanden: () => get<MaandData>('/api/maanden'),
@@ -129,6 +130,16 @@ export interface HistoryBucket {
   gap?: boolean;
   /** hier werd (deels) niet gemeten; het uurtotaal komt van de tweede meter (Zonneplan) */
   fill?: boolean;
+}
+
+/** De meterstanden op één tijdstip; null als er toen niet is gemeten. DSMR: tarief 1 = dal, 2 = normaal. */
+export interface MeterstandData {
+  stand: {
+    t: string;
+    meter: LiveReading['meter'];
+    /** het tijdstip viel in een gat: teruggerekend met de uurtotalen van de tweede meter */
+    geschat: boolean;
+  } | null;
 }
 
 export interface HistoryResponse {

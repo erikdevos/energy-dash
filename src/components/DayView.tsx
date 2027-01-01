@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { calendarFor, dayLabel, HOURS } from '../model/calendar';
+import { priceLabel } from '../model/defaults';
 import type { Outcome, Scenario } from '../model/types';
 import { Card } from './Card';
 import { StackedColumns } from './charts/StackedColumns';
@@ -118,7 +119,7 @@ export function DayView({ outcome, scenario, priceYear, day, onDay }: Props) {
   return (
     <Card
       title="Dagbeeld per uur"
-      subtitle={`Modeldag, geen meting: ${dayLabel(priceYear, day)} ${priceYear}. Uurprijzen van die dag, zon en temperatuur uit het weerjaar.`}
+      subtitle={`Modeldag, geen meting: ${dayLabel(priceYear, day)}, met de uurprijzen van ${priceLabel(priceYear)}. Zon en temperatuur komen uit het weerjaar.`}
       table={table}
       className="span-2"
     >

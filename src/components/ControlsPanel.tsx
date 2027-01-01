@@ -54,7 +54,7 @@ export function ControlsPanel(p: Props) {
           display={eur3}
           reference={r.belasting.energiebelasting}
           onChange={upd('belasting', 'energiebelasting')}
-          hint="2026: € 0,111 · 2027 (voorstel): € 0,107"
+          hint="2026: € 0,111 · 2027: € 0,107"
         />
         <Slider
           label="Vermindering energiebelasting"
@@ -74,7 +74,7 @@ export function ControlsPanel(p: Props) {
           display={fmt.eur2}
           reference={r.belasting.netbeheerPerJaar}
           onChange={upd('belasting', 'netbeheerPerJaar')}
-          hint={`2026, 3x25A: Enexis ${fmt.eur2(NETBEHEER.Enexis)} · Liander ${fmt.eur2(NETBEHEER.Liander)} · Stedin ${fmt.eur2(NETBEHEER.Stedin)}`}
+          hint={`2027, t/m 3x25A: Enexis ${fmt.eur2(NETBEHEER[2027].Enexis)} · Liander ${fmt.eur2(NETBEHEER[2027].Liander)} · Stedin ${fmt.eur2(NETBEHEER[2027].Stedin)}`}
         />
         <Segmented
           label="Daltarief op werkdagen vanaf"
@@ -133,7 +133,7 @@ export function ControlsPanel(p: Props) {
                 display={eur3}
                 reference={r.contract.terugleverkostenPerKwh}
                 onChange={upd('contract', 'terugleverkostenPerKwh')}
-                hint="Greenchoice rekent per kWh over alle teruglevering. 2026 volgens keuze.nl 13,6 ct, verwachting 2027 ca. 5,2 ct."
+                hint="Sommige leveranciers met een vast contract rekenen dit per kWh over alle teruglevering."
               />
             )}
           </>

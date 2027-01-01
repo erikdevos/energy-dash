@@ -13,7 +13,7 @@ const data = { priceYear: 2025, epex: prices.prices, weatherYear: 2023, pvPerKwp
 const start = startFromNotas(set, calibrationTargets(set).find((t) => t.id === '2025-2026')!, data);
 const p = Object.fromEntries(makePresets(start.contract).map((x) => [x.id, x])) as never;
 const g = computeGoal(start, p, data);
-console.log(`nu €${Math.round(g.now)} | 2027 vast €${Math.round(g.vast)} | dynamisch €${Math.round(g.dyn)} | extra €${Math.round(g.extra)} | eind €${Math.round(g.end)}`);
+console.log(`2026 met saldering €${Math.round(g.before)} | nu €${Math.round(g.dyn)} | extra €${Math.round(g.extra)} | eind €${Math.round(g.end)}`);
 for (const s of g.steps) console.log(`${s.lever.label.padEnd(40)} ${s.lever.soort.padEnd(11)} volgorde ${Math.round(s.saving).toString().padStart(4)} | alleen ${Math.round(s.savingAlone).toString().padStart(4)} | als laatste ${Math.round(s.savingLast).toString().padStart(4)} | stand €${Math.round(s.total)}`);
 const planned = applyMyPlans(start, start);
 for (const r of batterySweep(start, planned, (p as Record<string, never>).dyn2027, data, [5, 10, 15, 20])) console.log(`batterij ${r.kwh} kWh: nu €${Math.round(r.savingNow)} | met plannen €${Math.round(r.savingPlanned)}`);

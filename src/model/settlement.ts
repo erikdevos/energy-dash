@@ -1,22 +1,19 @@
-import type { Jaarnota, LiveReading } from '../lib/api';
+import type { Jaarnota, MeterstandData } from '../lib/api';
 import { calendarFor, HOURS } from './calendar';
 import { feedInCosts, flowSums, salderen, type FlowSums } from './costs';
 import type { Outcome, Scenario } from './types';
 
 /**
- * Verwachte afrekening van het lopende contract: van het eind van de laatste jaarnota tot de einddatum
- * (hier 1-1-2027, tegelijk met het einde van de saldering). Gemeten meterstanden tot nu,
- * aangevuld met het model voor de rest van de periode.
+ * Afrekening van het contract dat op de einddatum afliep (hier 1-1-2027, tegelijk met het einde van de saldering): van het eind
+ * van de laatste jaarnota tot die datum. Het verbruik volgt uit de meterstand op de einddatum; zonder die stand uit het model.
  */
 export interface Settlement {
   van: string;
   tot: string;
   dagen: number;
   maanden: number;
-  /** gemeten sinds de laatste nota (alleen met live meter) */
-  gemeten?: FlowSums;
-  /** modelverwachting voor de rest van de periode */
-  verwacht: FlowSums;
+  /** de meterstand op de einddatum; ontbreekt als het verbruik uit het model komt */
+  eindstand?: NonNullable<MeterstandData['stand']>;
   totaal: FlowSums;
   stroom: number;
   energiebelasting: number;
@@ -55,13 +52,6 @@ function monthsBetween(a: Date, b: Date): number {
   return (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
 }
 
-const add = (a: FlowSums, b: FlowSums): FlowSums => ({
-  impN: a.impN + b.impN,
-  impD: a.impD + b.impD,
-  expN: a.expN + b.expN,
-  expD: a.expD + b.expD,
-});
-
 /** Model-uren voor een datumbereik binnen één kalenderjaar (het model kent één jaar). */
 function modelRange(s: Scenario, o: Outcome, year: number, from: Date, to: Date): FlowSums {
   const cal = calendarFor(year);
@@ -80,9 +70,8 @@ export function projectSettlement(
   nota: Jaarnota,
   einddatum: string,
   termijnbedrag: number,
-  live: LiveReading | null,
+  eindstand: MeterstandData['stand'],
   gefactureerd: Array<{ maand: string; bedrag: number }> = [],
-  now = new Date(),
 ): Settlement | null {
   const van = localDate(nota.periode.tot);
   const tot = localDate(einddatum);
@@ -90,21 +79,18 @@ export function projectSettlement(
   const dagen = Math.round((tot.getTime() - van.getTime()) / DAY);
   const maanden = monthsBetween(van, tot);
 
-  // Gemeten: verschil tussen live meterstand en de eindstand van de nota (DSMR: tarief 1 = dal, 2 = normaal).
+  // Gemeten: de stand op de einddatum min de eindstand van de nota (DSMR: tarief 1 = dal, 2 = normaal).
   const m = nota.meterstandenEind;
-  let gemeten: FlowSums | undefined;
-  let vanaf = van;
-  if (live && live.mode === 'live' && m && now > van && now < tot) {
-    gemeten = {
-      impN: live.meter.importT2 - m.leveringNormaal,
-      impD: live.meter.importT1 - m.leveringDal,
-      expN: live.meter.exportT2 - m.terugleveringNormaal,
-      expD: live.meter.exportT1 - m.terugleveringDal,
-    };
-    vanaf = now;
-  }
-  const verwacht = modelRange(s, outcome, priceYear, vanaf, tot);
-  const totaal = gemeten ? add(gemeten, verwacht) : verwacht;
+  const gemeten: FlowSums | null =
+    eindstand && m
+      ? {
+          impN: eindstand.meter.importT2 - m.leveringNormaal,
+          impD: eindstand.meter.importT1 - m.leveringDal,
+          expN: eindstand.meter.exportT2 - m.terugleveringNormaal,
+          expD: eindstand.meter.exportT1 - m.terugleveringDal,
+        }
+      : null;
+  const totaal = gemeten ?? modelRange(s, outcome, priceYear, van, tot);
 
   const n = salderen(s, totaal);
   const fractie = dagen / 365;
@@ -125,8 +111,7 @@ export function projectSettlement(
     tot: einddatum,
     dagen,
     maanden,
-    gemeten,
-    verwacht,
+    ...(gemeten && eindstand ? { eindstand } : {}),
     totaal,
     stroom: n.levering,
     energiebelasting: n.energiebelasting,

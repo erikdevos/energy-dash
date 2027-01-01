@@ -1,19 +1,18 @@
 import { useCallback } from 'react';
 import { api } from '../lib/api';
+import { bucketCost } from '../lib/usageCost';
 import { useNow, usePoll } from '../lib/usePoll';
+import type { Scenario } from '../model/types';
 import { Card } from './Card';
 import { StepLines } from './charts/StepLines';
 import { fmt } from './charts/scale';
+import { FLOW_SERIES } from './charts/series';
 import { Rich } from './Rich';
+import { KEUZE } from '../model/defaults';
 
 interface Props {
-  /** dynamisch: opslag per kWh incl. BTW */
-  opslag: number;
-  /** energiebelasting per kWh incl. BTW */
-  eb: number;
-  /** je huidige vaste prijs (incl. EB) ter vergelijking */
-  vastNormaal: number;
-  vastDal: number;
+  /** je contract van nu: inkoopvergoeding, belasting en wat teruglevering oplevert */
+  contract: Scenario;
 }
 
 const hourLabel = (d: Date) => d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
@@ -28,11 +27,14 @@ function cheapestBlock(hours: Array<{ t: Date; p: number }>, n: number) {
   return best;
 }
 
-export function PricesToday({ opslag, eb, vastNormaal, vastDal }: Props) {
+export function PricesToday({ contract }: Props) {
   const fetcher = useCallback(() => api.pricesToday(), []);
   const { data, error } = usePoll(fetcher, 15 * 60_000);
   const now = useNow(60_000);
-  const hours = (data?.prices ?? []).map((x) => ({ t: new Date(x.t), p: x.price * 1.21 + opslag + eb }));
+  const hours = (data?.prices ?? []).map((x) => {
+    const c = bucketCost({ t: x.t, imp: 1, exp: 1, impD: 0, expD: 0 }, contract, x.price)!;
+    return { t: new Date(x.t), p: c.imp, terug: c.exp };
+  });
   const dayKey = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
   const todayKey = dayKey(new Date(now));
   const tomorrow = hours.filter((h) => dayKey(h.t) > todayKey);
@@ -51,7 +53,7 @@ export function PricesToday({ opslag, eb, vastNormaal, vastDal }: Props) {
   return (
     <Card
       title="Stroomprijs vandaag en morgen"
-      subtitle={`Wat je per kWh zou betalen met een dynamisch contract (beursprijs + opslag + belasting).${tomorrow.length ? '' : ' Morgen verschijnt rond 13 uur.'}`}
+      subtitle={`Wat je bij ${KEUZE.leverancier} per kWh betaalt, en wat teruglevering oplevert.${tomorrow.length ? '' : ' Morgen verschijnt rond 13 uur.'}`}
       className="span-2"
     >
       {error && <p className="error-line">Prijzen ophalen lukt niet: {error}</p>}
@@ -60,7 +62,7 @@ export function PricesToday({ opslag, eb, vastNormaal, vastDal }: Props) {
           <div className="stat">
             <span className="stat-label">Nu</span>
             <span className="stat-value">{fmt.perKwh(nowHour.p)}</span>
-            <Rich as="span" className="stat-note">jouw vaste prijs: {fmt.perKwh(vastNormaal)} normaal, {fmt.perKwh(vastDal)} dal</Rich>
+            <Rich as="span" className="stat-note">teruglevering levert {fmt.perKwh(nowHour.terug)} op</Rich>
           </div>
         )}
         {cheapest && (
@@ -84,10 +86,13 @@ export function PricesToday({ opslag, eb, vastNormaal, vastDal }: Props) {
       </div>
       {hours.length > 0 && (
         <StepLines
-          ariaLabel="Uurprijs vandaag en morgen bij een dynamisch contract"
+          ariaLabel="Uurprijs van afname en teruglevering, vandaag en morgen"
           categories={labels}
           categoryTitles={titles}
-          series={[{ key: 'p', label: 'Dynamische prijs', color: 'var(--series-1)', values: hours.map((h) => h.p) }]}
+          series={[
+            { key: 'p', label: 'Je betaalt', color: FLOW_SERIES.imp.color, values: hours.map((h) => h.p) },
+            { key: 'terug', label: 'Teruglevering levert op', color: FLOW_SERIES.exp.color, values: hours.map((h) => h.terug) },
+          ]}
           format={fmt.perKwh}
           tickFormat={(v) => `€${fmt.one(v)}`}
           tickEvery={6}
@@ -95,8 +100,8 @@ export function PricesToday({ opslag, eb, vastNormaal, vastDal }: Props) {
         />
       )}
       <Rich as="p" className="hint">
-        Met je huidige vaste contract en saldering maakt het tijdstip voor je rekening (nog) niet uit. Vanaf 2027 wel: was, droog
-        en vaat dan bij voorkeur in de goedkope uren en als je panelen leveren.
+        Was, droog en vaat bij voorkeur in de goedkope uren, of als je panelen leveren: een kWh die je zelf gebruikt, hoef je niet te kopen. {KEUZE.leverancier} rekent per
+        kwartier af; hier zie je het gemiddelde per uur. De zonnebonus geldt alleen tussen zonsopkomst en zonsondergang en zit in de opbrengst van teruglevering.
       </Rich>
     </Card>
   );

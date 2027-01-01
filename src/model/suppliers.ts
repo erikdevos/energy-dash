@@ -1,10 +1,10 @@
 import { run } from './costs';
-import { BELASTING } from './defaults';
+import { BELASTING, withTax } from './defaults';
 import type { Outcome, Scenario, YearData } from './types';
 
 /*
  * Leveranciers vergelijken voor 2027 (zonder saldering) op jouw verbruiksprofiel.
- * Vaste contracten: de stroomprijs van nu (incl. EB 2026) min de EB 2026 geeft het kale tarief; daar komt
+ * Vaste contracten: de gepubliceerde stroomprijs van 2026 (incl. EB 2026) min de EB 2026 geeft het kale tarief; daar komt
  * de EB van 2027 bij. Aanname: het kale tarief van een nieuw contract blijft gelijk aan het huidige aanbod.
  */
 
@@ -55,7 +55,7 @@ export interface SupplierRow {
 
 export function applySupplier(s: Scenario, c: SupplierContract, vasteKostenAanname: number): Scenario {
   const vast = c.vasteKostenPerMaand ?? vasteKostenAanname;
-  const belasting = { ...s.belasting, energiebelasting: BELASTING[2027].energiebelasting, vermindering: BELASTING[2027].vermindering };
+  const belasting = withTax(s, 2027);
   if (c.type === 'dynamisch') {
     return {
       ...s,

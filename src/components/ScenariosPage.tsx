@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { run, selfConsumption, selfSufficiency } from '../model/costs';
 import { KEUZE, type ContractPreset } from '../model/defaults';
-import { KEUZES, maakBasis, metContract, terugverdien, type Keuze } from '../model/keuzes';
+import { KEUZES, maakBasis, terugverdien, type Keuze } from '../model/keuzes';
 import type { Outcome, Scenario, YearData } from '../model/types';
 import { Card } from './Card';
 import { CostBreakdown } from './CostBreakdown';
@@ -9,11 +9,9 @@ import { fmt } from './charts/scale';
 import '../styles/scenarios.css';
 
 /*
- * Scenario's: 2027 met de keuzes die al gemaakt zijn als vertrekpunt, en daaronder alleen wat nog open is.
+ * Scenario's: een heel jaar op je contract van nu, met de keuzes die al gemaakt zijn als vertrekpunt, en daaronder alleen wat nog open is.
  * Elk bedrag is het verschil met hetzelfde huis zonder (of met) juist die ene keuze, gegeven alles wat verder aan staat.
  */
-
-type Contract = 'dyn2027' | 'vast2027';
 
 interface Props {
   /** direct bij te werken door de schakelaars */
@@ -22,9 +20,8 @@ interface Props {
   deferred: Scenario;
   outcome: Outcome;
   start: Scenario;
-  contracts: Record<Contract, ContractPreset>;
-  contract: Contract;
-  onContract: (c: Contract) => void;
+  /** je contract van nu */
+  contract: ContractPreset;
   data: YearData;
   onChange: (fn: (s: Scenario) => Scenario) => void;
   onReset: () => void;
@@ -75,8 +72,8 @@ function Total({ value }: { value: number }) {
   );
 }
 
-export function ScenariosPage({ scenario, deferred, outcome, start, contracts, contract, onContract, data, onChange, onReset, assumptions }: Props) {
-  const basis = useMemo(() => maakBasis(start, contracts.dyn2027), [start, contracts]);
+export function ScenariosPage({ scenario, deferred, outcome, start, contract, data, onChange, onReset, assumptions }: Props) {
+  const basis = useMemo(() => maakBasis(start, contract), [start, contract]);
   const basisOutcome = useMemo(() => run(basis, data), [basis, data]);
   const rows: Row[] = useMemo(
     () =>
@@ -89,11 +86,6 @@ export function ScenariosPage({ scenario, deferred, outcome, start, contracts, c
       }),
     [deferred, start, data, outcome],
   );
-  // wat Zonneplan scheelt met het contract dat je krijgt als je niets doet, bij dezelfde keuzes in huis
-  const contractEffect = useMemo(() => {
-    const cost = (c: Contract) => (c === contract ? outcome.total : run(metContract(deferred, start, contracts[c]), data).total);
-    return cost('dyn2027') - cost('vast2027');
-  }, [deferred, start, contracts, contract, data, outcome]);
 
   const toggle = (k: Keuze) => onChange((s) => k.zet(s, start, !k.aan(s, start)));
   const row = ({ keuze, blocked, effect }: Row) => {
@@ -133,7 +125,7 @@ export function ScenariosPage({ scenario, deferred, outcome, start, contracts, c
     <>
       <div className="total-bar-wrap span-2">
         <div className={`total-bar ${heroOut ? 'on' : ''}`} aria-hidden={!heroOut}>
-          <span className="total-bar-label">2027 met je keuzes</span>
+          <span className="total-bar-label">Een jaar met je keuzes</span>
           <strong className="total-bar-value">
             <Total value={outcome.total} />
           </strong>
@@ -141,9 +133,9 @@ export function ScenariosPage({ scenario, deferred, outcome, start, contracts, c
         </div>
       </div>
 
-      <section className="card span-2 keuze-hero" aria-label="2027 met je keuzes">
+      <section className="card span-2 keuze-hero" aria-label="Een jaar met je keuzes">
         <div className="keuze-totaal" aria-live="polite">
-          <p className="hero-label">Stroomkosten in 2027</p>
+          <p className="hero-label">Stroomkosten over een heel jaar bij {KEUZE.leverancier}</p>
           <p ref={valueRef} className="hero-value">
             <Total value={outcome.total} />
           </p>
@@ -153,15 +145,8 @@ export function ScenariosPage({ scenario, deferred, outcome, start, contracts, c
           <span className={`keuze-delta ${deltaTone}`}>{deltaText}</span>
         </div>
         <div>
-          <h2 className="keuze-kop">Je basis: dit heb je gekozen</h2>
+          <h2 className="keuze-kop">Je basis: dit heb je al gekozen</h2>
           <ul className="keuzes">
-            <KeuzeRow
-              label={`${KEUZE.leverancier} ${KEUZE.naam}`}
-              detail="in plaats van Greenchoice variabel"
-              on={contract === 'dyn2027'}
-              onToggle={() => onContract(contract === 'dyn2027' ? 'vast2027' : 'dyn2027')}
-              effect={<Effect value={contractEffect} />}
-            />
             {rows.filter((r) => r.keuze.soort === 'gekozen').map(row)}
           </ul>
         </div>

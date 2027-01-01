@@ -1,6 +1,6 @@
 # Energiedashboard
 
-Speeltuin voor een all-electric huis met zonnepanelen. Je ziet wat stroom kost met en zonder saldering (einde per 1-1-2027), met een vast of dynamisch contract, en wat een thuisbatterij, elektrische auto, isolatie of slimmer schakelen oplevert. Alles wordt per uur doorgerekend over een heel jaar.
+Speeltuin voor een all-electric huis met zonnepanelen. De saldering is gestopt op 1 januari 2027; je ziet wat stroom sindsdien kost met een dynamisch contract, hoe dat zich verhoudt tot de jaren ervoor, en wat een thuisbatterij, elektrische auto, isolatie of slimmer schakelen oplevert. Alles wordt per uur doorgerekend over een heel jaar.
 
 **Probeer de demo: https://erikdevos.github.io/energy-dash/** — een verzonnen huishouden met nepdata, volledig in je browser. Er staat geen echte meterdata of persoonlijke informatie in deze repo.
 
@@ -21,7 +21,7 @@ Open http://localhost:5173. Zonder eigen data zie je meteen de demo; zodra je ie
 - **Live meter:** zet het adres van je Chargee Sparky (P1) in `.env` als `CHARGEE_HOST`.
 - **Adax-radiatoren en SolarEdge-omvormer:** optionele koppelingen, zie `.env.example`.
 - **Nota's en maandcijfers:** zet je jaarnota's en maandverbruik als JSON in `data/` (`jaarnotas.json`, `maanden.json`; de voorbeeldbestanden `data/*.mock.json` laten het formaat zien). Alles in `data/` is privé en staat in `.gitignore`.
-- **Je contractkeuze:** pas `src/model/profile.local.ts` aan (wordt bij `npm install` aangemaakt en staat ook in `.gitignore`).
+- **Je contract:** pas `src/model/profile.local.ts` aan (wordt bij `npm install` aangemaakt en staat ook in `.gitignore`).
 
 Alles blijft op je eigen machine; er gaat niets naar een externe server behalve het ophalen van openbare weer- en prijsdata.
 
@@ -33,18 +33,18 @@ In `pi/` staat een los Python-script voor een Raspberry Pi (ook een oude) dat 24
 
 De onderdelen staan in een zijbalk (op een telefoon als scrollbare navigatie). Licht, donker of automatisch kies je onderin de zijbalk.
 
-- **Overzicht:** één blok "Jouw situatie" met de kernzin en de drie stappen (dit jaar, 2027 zonder plannen, 2027 met plannen).
-  - "De weg naar 2027": van je kosten nu, via het einde van de saldering, naar 2027, met per plan wat het terugwint. Plannen zet je aan of uit met de knoppen erboven.
+- **Overzicht:** één blok "Jouw situatie" met de kernzin en drie bedragen: de eindafrekening van het oude contract, wat je nu per jaar betaalt naast je voorschot, en wat het met je plannen wordt.
+  - "Van saldering naar straks": van je kosten in 2026, via het einde van de saldering, naar een jaar met je plannen, met per plan wat het terugwint. Plannen zet je aan of uit met de knoppen erboven.
   - Slimme inzichten in gewone taal.
   - Waar je stroom naartoe gaat, als balken of treemap, nu en met je plannen.
 - **Doel 2027:** van de extra kosten na de saldering naar zo weinig mogelijk, met batterijen en de volgorde van maatregelen.
-- **Nu:** live meter met vermogen per fase en advies, de verwachte eindnota, de stroomprijzen van vandaag en morgen, en "Slim inplannen" (beste starttijd voor vaatwasser, wasmachine en droger, als percentage goedkoper).
+- **Nu:** live meter met vermogen per fase en advies, wat je vandaag en morgen per uur betaalt en voor teruglevering krijgt, en "Slim inplannen" (beste starttijd voor vaatwasser, wasmachine en droger, als percentage goedkoper).
 - **Verbruik:** verbruik per onderdeel per maand met een periodekeuze (ook over de jaarwisseling), als kolommen of treemap, model tegen meting per maand en het dagbeeld per uur.
 - **Thuisbatterij:** lading, laden en leveren van de Indevolt, met het verloop per kwartier, het rendement per vermogen, de stand-by en de totalen per dag. Zonder koppeling staat er een duidelijk aangeduid voorbeeld.
-- **Scenario's:** 2027 met de keuzes die al gemaakt zijn (contract, airco, batterij) als basis, en daaronder schakelaars voor wat nog open is, met het effect per jaar en de terugverdientijd. Tarieven en andere aannames staan ingeklapt onderaan. De gekozen airco en batterij stel je in `src/model/profile.local.ts` in; Overzicht en Doel 2027 rekenen met dezelfde waarden (`src/model/keuzes.ts`).
-- **Leveranciers:** contracten en aanbieders voor na de saldering.
+- **Scenario's:** een heel jaar op je contract van nu, met de keuzes die al gemaakt zijn (airco, batterij) als basis, en daaronder schakelaars voor wat nog open is, met het effect per jaar en de terugverdientijd. Tarieven en andere aannames staan ingeklapt onderaan. De gekozen airco en batterij stel je in `src/model/profile.local.ts` in; Overzicht en Doel 2027 rekenen met dezelfde waarden (`src/model/keuzes.ts`).
+- **Leveranciers:** je contract naast dat van andere aanbieders, zonder saldering.
 - **Apparaten:** wat elk apparaat verbruikt, op welke fase(s) het hangt, dagbalans en Adax-metingen; de lijst ook als treemap.
-- **Gegevens:** afstemming op jaarnota's en maanddata, bronnen en aannames.
+- **Gegevens:** de eindafrekening van het oude contract, afstemming op jaarnota's en maanddata, bronnen en aannames.
 
 ## Starten
 
@@ -82,7 +82,8 @@ Een nieuw endpoint in `src/lib/api.ts` heeft ook een tegenhanger in `src/demo/ap
 
 | Bron | Wat | Status |
 |---|---|---|
-| EnergyZero API | EPEX day-ahead uurprijzen 2023-2025 | echt, gecachet in `data/cache/` |
+| EnergyZero API | EPEX day-ahead uurprijzen: de laatste 12 maanden (loopt mee met de kalender), 2023-2025 en vandaag en morgen | echt, gecachet in `data/cache/` |
+| ACM | netbeheerkosten 2027 van Enexis, Liander en Stedin | vast in `src/model/defaults.ts`; kies je netbeheerder in `profile.local.ts` |
 | PVGIS (EU JRC) | zonne-opwek per kWp en buitentemperatuur per uur | echt, gecachet |
 | Chargee Sparky | live P1-meter (vermogen, meterstanden), historie per uur | live via `CHARGEE_HOST` in `.env`, anders mock |
 | Greenchoice-jaarnota's | afname/teruglevering per jaar, tarieven, vaste kosten | `data/jaarnotas.json` (uit de PDF's in `data/jaarnotas/`), anders mock |
@@ -135,7 +136,7 @@ Bovenaan de tab Verbruik staat het huisverbruik per week (kWh per dag), verdeeld
 
 ### Kosten per maand
 
-De kaart "Wat kost elke maand echt?" op het Overzicht rekent de laatste twaalf kalendermaanden na bij je gekozen contract, tegen de beursprijs van elk uur en zonder saldering, en zet er je voorschot naast (`src/model/maandkosten.ts`). De kWh per dag komen uit de meterstanden, en voor de dagen daarna uit de P1-meter. Uren waarin de P1-meter niet liep, krijgen wat er van die dag overblijft, apart voor normaal en dal, verdeeld naar je gemiddelde dagverloop en de zon. Welk deel echt per uur gemeten is, staat onder de grafiek en in de tabel. Narekenen: `npx tsx scripts/check-maandkosten.ts` terwijl het dashboard draait.
+De kaart "Wat kost elke maand echt?" op het Overzicht rekent de laatste twaalf kalendermaanden na bij je contract van nu, tegen de beursprijs van elk uur en zonder saldering, en zet er je voorschot naast (`src/model/maandkosten.ts`). Maanden van voor de ingangsdatum zijn nagerekend met de tarieven van 2027; bovenaan staat wat je sinds de ingangsdatum echt kwijt bent. De kWh per dag komen uit de meterstanden, en voor de dagen daarna uit de P1-meter. Uren waarin de P1-meter niet liep, krijgen wat er van die dag overblijft, apart voor normaal en dal, verdeeld naar je gemiddelde dagverloop en de zon. Welk deel echt per uur gemeten is, staat onder de grafiek en in de tabel. Narekenen: `npx tsx scripts/check-maandkosten.ts` terwijl het dashboard draait.
 
 ### Jaren naast elkaar, per seizoen
 
@@ -143,7 +144,7 @@ De kaart bovenaan de tab Verbruik zet maximaal vier jaren naast elkaar: afname, 
 
 ### Winterrisico en Daikin
 
-De kaart "Wat als de winter tegenvalt?" op het Overzicht rekent de laatste twaalf maanden na met de gemiddelde prijzen uit je Zonneplan-aanbod (afname incl. energiebelasting, teruglevering incl. zonnebonus, vaste kosten) en vervangt de winterperiode (1 november tot nu) door die van eerdere jaren. Zo zie je hoeveel een winter met meer afname kost, en hoeveel achterstand je op het voorschot opbouwt. Het rekent met vaste gemiddelden per kWh, dus zonder prijsverschil per uur. Het standaardplan Airco gaat uit van een Daikin in de woonkamer die 85% van de woonkamerradiator overneemt: 55% van de radiatorwarmte (de woonkamer is ca. 65% van de gemeten Adax-stroom), SCOP 4,0. De mobiele airco zit al in het gemeten zomerverbruik; het plan "Koelen" telt alleen extra koeling.
+De kaart "Wat als de winter tegenvalt?" op het Overzicht rekent de laatste twaalf maanden na met de gemiddelde prijzen uit je Zonneplan-aanbod (afname, teruglevering incl. zonnebonus, vaste kosten; energiebelasting en netbeheer zijn die van 2027) en vervangt de winterperiode (1 november tot nu) door die van eerdere jaren. Zo zie je hoeveel een winter met meer afname kost, en hoeveel achterstand je op het voorschot opbouwt. Het rekent met vaste gemiddelden per kWh, dus zonder prijsverschil per uur. Het standaardplan Airco gaat uit van een Daikin in de woonkamer die 85% van de woonkamerradiator overneemt: 55% van de radiatorwarmte (de woonkamer is ca. 65% van de gemeten Adax-stroom), SCOP 4,0. De mobiele airco zit al in het gemeten zomerverbruik; het plan "Koelen" telt alleen extra koeling.
 
 ### Tweede P1-meter (Zonneplan Connect)
 
@@ -155,7 +156,7 @@ De tab P1-meters legt een Zonneplan Connect naast de Sparky: beide meters bovena
 - Vergelijken gaat op meterstanden: tussen twee hele uren waarvan we de stand kennen, klopt het totaal ook als er daartussen niet gemeten is.
 - De uurcijfers verdelen ook de meetgrafiek op de tab Nu (`fillHours` in `server/p1store.ts`): elk uur dat Zonneplan kent krijgt dat totaal, de vorm binnen het uur blijft van de Sparky. Dat gebeurt alleen bij het uitlezen; de opgeslagen metingen in `data/p1/` blijven ongewijzigd. Zonder koppeling wordt een gat gelijkmatig verdeeld, zoals voorheen.
 
-De meetgrafiek toont ook euro's (`src/lib/usageCost.ts`), met dezelfde regels als het model: tot de einddatum van je contract je vaste tarief met saldering, daarna het gekozen contract voor 2027. Bij een dynamisch contract telt de beursprijs van het uur. Vaste kosten zitten er niet in.
+De meetgrafiek toont ook euro's (`src/lib/usageCost.ts`), met dezelfde regels als het model: tot de einddatum van je contract je vaste tarief met saldering, daarna je dynamische contract. Daar telt de beursprijs van het uur. Vaste kosten zitten er niet in.
 
 ### Thuisbatterij (Indevolt)
 
@@ -176,7 +177,9 @@ De droger meldt geen energie of vermogen. Het verbruik is daarom een schatting u
 
 De PDF's staan in `data/jaarnotas/`, de relevante cijfers in `data/jaarnotas.json`: kWh, tarieven, vaste kosten en meterstanden, zonder naam, adres of IBAN. Beide staan in `.gitignore`. Bij een nieuwe nota voeg je een blok toe aan `notas`. Heb je de jaaropbrengst van je omvormer, zet die dan als `opwekOmvormer` bij de nota: dan is de opwek gemeten in plaats van geschat.
 
-Gefactureerde termijnen (uit de termijnnota's in `data/jaarnotas/termijnen/`) staan onder `termijnen`. De verwachte eindnota telt die als betaald; voor de resterende maanden rekent hij met het termijnbedrag uit het overzicht.
+Gefactureerde termijnen (uit de termijnnota's in `data/jaarnotas/termijnen/`) staan onder `termijnen`. De eindafrekening telt die als betaald; voor maanden zonder termijnnota rekent hij met `contract.termijnbedrag`.
+
+De kaart "Eindafrekening" op Gegevens (`src/model/settlement.ts`) neemt de meterstand op de einddatum van het oude contract (`/api/meterstand?t=...`) min de eindstand van de laatste nota. Is er rond middernacht niet gemeten, dan rekent de server terug vanaf de eerstvolgende meting, met de uurcijfers van de tweede meter; de standen staan dan als "ca." op het scherm. Zonder meterdata valt de kaart terug op het model. Voeg je de eindnota toe aan `notas`, dan verdwijnt de kaart.
 
 Met een volledig kalenderjaar in `data/maanden.json` ("Maanden 2025") kloppen de jaartotalen exact, en bepaalt het seizoenspatroon hoeveel van het verbruik verwarming is. In "Stroom per maand" staan de gemeten maanden als streepjes naast het model. Nieuwe maanden voeg je gewoon toe aan dat bestand.
 
@@ -199,4 +202,6 @@ Alle aannames en bronnen staan ook onderaan in het dashboard.
 
 - Verbruiksprofielen zijn gemodelleerd, niet gemeten. Zodra er een paar weken Chargee-historie is, kunnen ze daarop worden afgesteld.
 - Het slim laden van de auto kent prijzen en zon 24 uur vooruit. De slimme batterij plant met de prijzen en de zon van het hele jaar vooraf (dynamisch programmeren, inclusief rendement en vermogen). Dat is optimistisch: een echte batterij kent de toekomst niet.
-- Je huidige contract heeft volgens de jaarnota's geen terugleverkosten. Voor "Vast 2027" gebruikt het model de verwachting uit het Greenchoice-rekenvoorbeeld (vergoeding € 0,054, kosten € 0,052 per kWh). Greenchoice markeert die zelf als schatting.
+- Het oude contract en de eindafrekening rekenen met de tarieven van de laatste jaarnota; je contract van nu met de tarieven uit `ZONNEPLAN` in `src/model/defaults.ts`. Controleer die met je eigen contract.
+- Zonneplan rekent per kwartier af, het dashboard met het gemiddelde per uur. De nota wijkt daardoor iets af.
+- Energiebelasting 2027 is € 0,1065 per kWh en de vermindering € 628,69, allebei incl. btw (Belastingplan 2027, aangenomen op 15 december 2026).

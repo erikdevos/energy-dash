@@ -5,7 +5,9 @@
  * vaste bedragen per kWh en vallen weg in het verschil. Een programma verbruikt gelijkmatig over zijn duur (aanname); in werkelijkheid
  * zit het meeste in de verwarmingsfase. De waarden per beurt zijn typische aannames, geen metingen.
  */
+import { bucketCost } from '../lib/usageCost';
 import { hourlyKwh, yearlyKwh, type Appliance } from './appliances';
+import type { Scenario } from './types';
 
 export interface FlexSpec {
   /** welke apparaten uit de lijst bij deze regel horen */
@@ -119,10 +121,9 @@ export function bestStartAhead(prices: number[], uren: number, from: number, to:
 
 /**
  * Wat is een kWh zelf gebruiken in de zonuren waard ten opzichte van terugleveren, zonder saldering?
- * Gemiddeld over april t/m september, 11:00 tot 16:00 lokaal. Afname kost beursprijs + BTW + opslag + belasting (`vasteDeel`),
- * teruglevering levert beursprijs min de terugleverkosten (`terugleverOpslag`) op. Dynamisch contract als uitgangspunt.
+ * Gemiddeld over april t/m september, 11:00 tot 16:00 lokaal, met de prijzen van je dynamische contract (bucketCost).
  */
-export function zelfGebruikWaarde(epex: ArrayLike<number>, year: number, vasteDeel: number, terugleverOpslag: number): { perKwh: number; afname: number } {
+export function zelfGebruikWaarde(epex: ArrayLike<number>, year: number, contract: Scenario): { perKwh: number; afname: number } {
   const parts = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', hourCycle: 'h23', hour: 'numeric', month: 'numeric' });
   const start = Date.UTC(year, 0, 1);
   let sum = 0;
@@ -133,10 +134,9 @@ export function zelfGebruikWaarde(epex: ArrayLike<number>, year: number, vasteDe
     const month = Number(p.find((x) => x.type === 'month')!.value);
     const hour = Number(p.find((x) => x.type === 'hour')!.value);
     if (month < 4 || month > 9 || hour < 11 || hour > 15) continue;
-    const afname = epex[i] * 1.21 + vasteDeel;
-    const terug = epex[i] - terugleverOpslag;
-    sum += afname - terug;
-    buy += afname;
+    const c = bucketCost({ t: '', imp: 1, exp: 1, impD: 0, expD: 0 }, contract, epex[i])!;
+    sum += c.imp - c.exp;
+    buy += c.imp;
     n++;
   }
   return n ? { perKwh: sum / n, afname: buy / n } : { perKwh: 0, afname: 0 };

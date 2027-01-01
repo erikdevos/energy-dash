@@ -41,12 +41,18 @@ export function MaandKostenCard({ contract }: { contract: Scenario }) {
   const saldo = (v: number) => (v > 0 ? `${fmt.eur(v)} achter` : `${fmt.eur(-v)} vooruit`);
   const prijs = (eur: number, kwh: number) => (kwh >= 1 ? fmt.perKwh(eur / kwh) : '-');
   const ingang = KEUZE.ingang.slice(0, 7);
+  const ingangNaam = `${FULL[Number(ingang.slice(5)) - 1]} ${ingang.slice(0, 4)}`;
+  // wat er echt onder dit contract is verbruikt, los van de nagerekende maanden ervoor
+  const echt = months.filter((m) => m.key >= ingang);
+  const echtTotaal = echt.reduce((a, m) => a + m.totaal, 0);
+  const echtVoorschot = echt.reduce((a, m) => a + (voorschot * m.days) / m.dim, 0);
+  const echtDagen = echt.reduce((a, m) => a + m.days, 0);
 
   return (
     <Card
       title={title}
       className="span-2"
-      subtitle={`Je gemeten stroom bij ${KEUZE.leverancier}, tegen de beursprijs van elk uur en zonder saldering.${months[0].key < ingang ? ` Maanden voor ${FULL[Number(ingang.slice(5)) - 1]} ${ingang.slice(0, 4)} zijn nagerekend alsof het contract al liep.` : ''}`}
+      subtitle={`Je gemeten stroom bij ${KEUZE.leverancier}, tegen de beursprijs van elk uur en zonder saldering.${months[0].key < ingang ? ` Maanden voor ${ingangNaam} zijn nagerekend alsof het contract al liep, met de tarieven van 2027.` : ''}`}
       table={
         <table className="data-table">
           <thead>
@@ -78,6 +84,11 @@ export function MaandKostenCard({ contract }: { contract: Scenario }) {
         </table>
       }
     >
+      <p className={`advice tone-${echtTotaal - echtVoorschot > 1 ? 'bad' : 'info'}`}>
+        {echtDagen > 0
+          ? `Sinds ${ingangNaam}: ${echtTotaal < 0 ? `${fmt.eur(-echtTotaal)} terug` : fmt.eur(echtTotaal)} over ${echtDagen} ${echtDagen === 1 ? 'dag' : 'dagen'}, tegen ${fmt.eur(echtVoorschot)} aan voorschot.`
+          : `Je contract loopt sinds ${ingangNaam}. De echte kosten verschijnen hier zodra de eerste hele dag is gemeten.`}
+      </p>
       <div className="kpi-row">
         <div className="kpi">
           <span className="kpi-label">Samen</span>
@@ -118,7 +129,7 @@ export function MaandKostenCard({ contract }: { contract: Scenario }) {
       <p className="hint">
         De kWh per dag en de uurprijzen zijn gemeten.{' '}
         {known < 0.99 && `Van ${fmt.pct(known)} van de stroom weten we ook het uur; de rest is over de uren van die dag verdeeld, per tarief (normaal en dal), naar je gemiddelde dagverloop en de zon. `}
-        Terugleveren bij negatieve prijzen kost hier geld.
+        Terugleveren bij negatieve prijzen kost hier geld. {KEUZE.leverancier} rekent per kwartier af en deze kaart per uur, dus je nota kan iets afwijken.
       </p>
     </Card>
   );

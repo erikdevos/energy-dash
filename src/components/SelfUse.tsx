@@ -107,7 +107,7 @@ export function SelfUse() {
         height={210}
       />
       <p className="hint">
-        Van april t/m september gebruik je maar {fmt.pct(sZelf / sPv)} van je opwek zelf; {fmt.int(Math.round(sPv - sZelf))} kWh gaat het net op. Vanaf 1 januari 2027 vervalt de saldering en levert zelf gebruiken meer op dan terugleveren. Zet de boiler, wasmachine, droger en vaatwasser dus zoveel mogelijk overdag aan.
+        Van april t/m september gebruik je maar {fmt.pct(sZelf / sPv)} van je opwek zelf; {fmt.int(Math.round(sPv - sZelf))} kWh gaat het net op. Zonder saldering levert zelf gebruiken meer op dan terugleveren. Zet de boiler, wasmachine, droger en vaatwasser dus zoveel mogelijk overdag aan.
         Het maximum ligt op maandbasis rond {fmt.pct(potential / pv)}; in de praktijk kom je lager uit, want 's avonds is er geen zon.
       </p>
     </Card>
